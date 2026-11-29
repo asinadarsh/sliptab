@@ -132,7 +132,7 @@ fn panel_is_light() -> bool {
     if desktop.contains("gnome") || desktop.contains("unity") || cfg!(target_os = "macos") {
         return false;
     }
-    std::process::Command::new("gsettings")
+    crate::google::host_command("gsettings")
         .args(["get", "org.gnome.desktop.interface", "color-scheme"])
         .output()
         .map(|o| !String::from_utf8_lossy(&o.stdout).contains("dark"))

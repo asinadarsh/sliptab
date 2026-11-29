@@ -121,9 +121,48 @@ const DONE_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Sliptab</titl
 <body style=\"font:16px system-ui;display:grid;place-items:center;height:90vh;color:#444\">\
 <div>You're signed in to Sliptab. You can close this tab.</div>";
 
+/// Keeps the entries of a `:`-separated list that are not inside `appdir`; None when none are left.
+#[cfg(any(target_os = "linux", test))]
+fn without_dir(list: &str, appdir: &str) -> Option<String> {
+    let kept: Vec<&str> = list.split(':').filter(|p| !p.is_empty() && *p != appdir && !p.starts_with(&format!("{appdir}/"))).collect();
+    (!kept.is_empty()).then(|| kept.join(":"))
+}
+
+/// A command for a program of the user's own system (xdg-open, gsettings ...). Started from an
+/// AppImage, this app's environment points every program at the libraries and tools packed inside
+/// the image (LD_LIBRARY_PATH, PATH, GIO_MODULE_DIR, PYTHONHOME ...). The system's own programs then
+/// fail ("libsystemd.so.0: version LIBSYSTEMD_254 not found") and links silently open nothing, so those
+/// entries are taken out of the environment of the programs we start.
+#[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+pub(crate) fn host_command(program: &str) -> std::process::Command {
+    let mut cmd = std::process::Command::new(program);
+    #[cfg(target_os = "linux")]
+    if let Some(appdir) = std::env::var_os("APPDIR").map(|d| d.to_string_lossy().into_owned()) {
+        for k in [
+            "LD_LIBRARY_PATH", "PATH", "XDG_DATA_DIRS", "XDG_CONFIG_DIRS", "QT_PLUGIN_PATH", "PERLLIB",
+            "PYTHONPATH", "GST_PLUGIN_SYSTEM_PATH", "GST_PLUGIN_SYSTEM_PATH_1_0", "GI_TYPELIB_PATH",
+        ] {
+            if let Ok(v) = std::env::var(k) {
+                match without_dir(&v, &appdir) {
+                    Some(kept) => cmd.env(k, kept),
+                    None => cmd.env_remove(k),
+                };
+            }
+        }
+        for k in [
+            "GIO_MODULE_DIR", "GIO_EXTRA_MODULES", "GDK_PIXBUF_MODULE_FILE", "GSETTINGS_SCHEMA_DIR", "GTK_DATA_PREFIX",
+            "GTK_EXE_PREFIX", "GTK_PATH", "GTK_IM_MODULE_FILE", "PYTHONHOME", "PYTHONDONTWRITEBYTECODE", "APPDIR",
+            "APPIMAGE", "ARGV0", "OWD",
+        ] {
+            cmd.env_remove(k);
+        }
+    }
+    cmd
+}
+
 pub(crate) fn open_browser(url: &str) -> Result<(), String> {
     #[cfg(target_os = "linux")]
-    let cmd = std::process::Command::new("xdg-open").arg(url).spawn();
+    let cmd = host_command("xdg-open").arg(url).spawn();
     #[cfg(target_os = "macos")]
     let cmd = std::process::Command::new("open").arg(url).spawn();
     #[cfg(target_os = "windows")]
@@ -192,6 +231,19 @@ fn parse_query(q: &str) -> Vec<(String, String)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_appimage_folder_is_taken_out_of_path_lists() {
+        let app = "/tmp/.mount_SliptaX";
+        assert_eq!(
+            super::without_dir("/tmp/.mount_SliptaX/usr/bin/:/usr/bin::/bin:/tmp/.mount_SliptaX", app).as_deref(),
+            Some("/usr/bin:/bin")
+        );
+        // Only that folder: a neighbour with a longer name stays.
+        assert_eq!(super::without_dir("/tmp/.mount_SliptaXY/bin:/usr/bin", app).as_deref(), Some("/tmp/.mount_SliptaXY/bin:/usr/bin"));
+        // Nothing left: the variable is removed altogether.
+        assert_eq!(super::without_dir("/tmp/.mount_SliptaX/usr/lib/:/tmp/.mount_SliptaX/usr/lib64/", app), None);
+    }
+
     use super::*;
 
     #[test]
