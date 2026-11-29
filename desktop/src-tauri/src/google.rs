@@ -133,6 +133,7 @@ fn without_dir(list: &str, appdir: &str) -> Option<String> {
 /// the image (LD_LIBRARY_PATH, PATH, GIO_MODULE_DIR, PYTHONHOME ...). The system's own programs then
 /// fail ("libsystemd.so.0: version LIBSYSTEMD_254 not found") and links silently open nothing, so those
 /// entries are taken out of the environment of the programs we start.
+#[cfg(not(windows))] // Windows opens links with rundll32 and has nothing else to start
 #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
 pub(crate) fn host_command(program: &str) -> std::process::Command {
     let mut cmd = std::process::Command::new(program);
