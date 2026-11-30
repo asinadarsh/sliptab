@@ -1,8 +1,30 @@
 name: msstore
-# The Microsoft Store package (MSIX). Run by hand (Actions → msstore → Run workflow), then upload
-# the artifact in Partner Center. The Store signs it; the in-app updater is compiled out.
+# The Microsoft Store package (MSIX). Run by hand (Actions → msstore → Run workflow),
+# then upload the artifact in Partner Center, OR tick "Publish to the Microsoft Store"
+# to submit it automatically via the Microsoft Store Submission API.
+# The Store signs it; the in-app updater is compiled out.
+#
+# Automated publishing prerequisites, one time only:
+# 1. Create a Microsoft Entra ID app, add it in Partner Center with the Manager role.
+#    See https://learn.microsoft.com/en-us/windows/apps/publish/store-submission-api
+# 2. Add these 4 repository secrets in GitHub, Settings → Secrets and variables → Actions:
+#    AZURE_AD_TENANT_ID, AZURE_AD_APPLICATION_CLIENT_ID,
+#    AZURE_AD_APPLICATION_SECRET, SELLER_ID (97345070 for this account)
+# 3. Sliptab already meets the API prerequisites: product 9NS37L3WSB5S exists,
+#    Submission 1 was created manually in Partner Center on Nov 26, 2026,
+#    including the age ratings questionnaire.
+# 4. Never edit an API-created submission in Partner Center. Once the API creates
+#    a submission, only the API can change or commit it.
+#
+# Secrets are not in this file. If they are missing, the publish job is skipped
+# and the workflow only builds the MSIX, exactly as before.
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish to the Microsoft Store (submit for certification)"
+        type: boolean
+        default: false
 
 jobs:
   msix:
@@ -38,3 +60,33 @@ jobs:
           name: sliptab-msix
           path: Sliptab_*_x64.msix
           if-no-files-found: error
+
+  publish:
+    # Only when the user explicitly ticks Publish, and only if the Entra secrets exist.
+    if: inputs.publish == true
+    needs: msix
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sliptab-msix
+      - name: Configure Microsoft Store CLI
+        uses: microsoft/microsoft-store-apppublisher@v1
+      - name: Publish to the Microsoft Store
+        shell: pwsh
+        env:
+          AZURE_AD_TENANT_ID: ${{ secrets.AZURE_AD_TENANT_ID }}
+          AZURE_AD_APPLICATION_CLIENT_ID: ${{ secrets.AZURE_AD_APPLICATION_CLIENT_ID }}
+          AZURE_AD_APPLICATION_SECRET: ${{ secrets.AZURE_AD_APPLICATION_SECRET }}
+          SELLER_ID: ${{ secrets.SELLER_ID }}
+        run: |
+          if (-not $env:AZURE_AD_TENANT_ID -or -not $env:AZURE_AD_APPLICATION_CLIENT_ID -or -not $env:AZURE_AD_APPLICATION_SECRET -or -not $env:SELLER_ID) {
+            Write-Error "Missing Microsoft Store secrets. Add AZURE_AD_TENANT_ID, AZURE_AD_APPLICATION_CLIENT_ID, AZURE_AD_APPLICATION_SECRET and SELLER_ID in GitHub repo secrets, then re-run with Publish ticked."
+            exit 1
+          }
+          msstore reconfigure --tenantId $env:AZURE_AD_TENANT_ID --sellerId $env:SELLER_ID --clientId $env:AZURE_AD_APPLICATION_CLIENT_ID --clientSecret $env:AZURE_AD_APPLICATION_SECRET
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $msix = Get-ChildItem Sliptab_*_x64.msix | Select-Object -First 1
+          Write-Host "Publishing $($msix.FullName) to Store product 9NS37L3WSB5S"
+          msstore publish $msix.FullName -id 9NS37L3WSB5S
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
