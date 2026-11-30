@@ -47,7 +47,7 @@ impl std::fmt::Display for ClientError {
         f.write_str(match self {
             ClientError::Offline(_) => "You're offline. Notes will sync when you're back.",
             ClientError::SignedOut => "This device was signed out. Sign in again to sync.",
-            ClientError::SubscriptionRequired => "Your trial has ended. Subscribe to keep syncing.",
+            ClientError::SubscriptionRequired => "Sync needs a plan. Start your 7-day free trial in Settings, Sync.",
             ClientError::GoogleRejected => "Google sign-in didn't go through. Please try again.",
             ClientError::EmailTaken => {
                 "This email is already used by another Google account in Sliptab."
