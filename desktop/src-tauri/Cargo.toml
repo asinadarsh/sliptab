@@ -1,6 +1,6 @@
 [package]
 name = "desktop"
-version = "1.0.3"
+version = "1.0.4"
 description = "Sliptab desktop: the screen-edge notes bar"
 authors = ["Adarsh Kumar Singh"]
 edition = "2021"
