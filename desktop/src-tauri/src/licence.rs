@@ -18,6 +18,9 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::CmdResult;
 
 const FILE: &str = "licence.json";
+/// Written on a new install's first start, so quitting before activating doesn't turn the next
+/// start into an "earlier install" (its notes.db exists by then).
+const PENDING: &str = "licence-pending";
 pub const ACTIVATED_EVENT: &str = "licence-activated";
 
 pub struct Licence {
@@ -28,9 +31,13 @@ pub struct Licence {
 impl Licence {
     /// `existed`: notes.db was there before this start, so this is an update, not a new install.
     pub fn load(dir: &Path, existed: bool) -> Self {
-        let file = dir.join(FILE);
-        if !file.exists() && existed {
-            write(&file, &serde_json::json!({ "earlier_install": true, "at": crate::sync::now_ms() }));
+        let (file, pending) = (dir.join(FILE), dir.join(PENDING));
+        if !file.exists() {
+            if !existed {
+                let _ = std::fs::write(&pending, "");
+            } else if !pending.exists() {
+                write(&file, &serde_json::json!({ "earlier_install": true, "at": crate::sync::now_ms() }));
+            }
         }
         Self { dir: dir.to_owned(), ok: AtomicBool::new(file.exists()) }
     }
@@ -82,6 +89,7 @@ pub async fn licence_check(app: AppHandle) -> CmdResult<Check> {
     let l = app.state::<Licence>();
     write(&l.dir.join(FILE), &serde_json::json!({ "email": me.email, "at": crate::sync::now_ms() }));
     l.ok.store(true, Ordering::Relaxed);
+    let _ = std::fs::remove_file(l.dir.join(PENDING));
     crate::start_edge(&app);
     let _ = app.emit(ACTIVATED_EVENT, ());
     Ok(Check { activated: true, email: Some(email), error: None })
@@ -109,6 +117,7 @@ fn an_update_counts_as_activated_and_a_new_install_does_not() {
         std::fs::create_dir_all(d).unwrap();
     }
     assert!(!Licence::load(&new, false).activated());
+    assert!(!Licence::load(&new, true).activated(), "quit before activating: still a new install");
     assert!(Licence::load(&old, true).activated());
     assert!(Licence::load(&old, false).activated(), "remembered on the next start");
     let _ = std::fs::remove_dir_all(base);
