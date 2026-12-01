@@ -73,6 +73,10 @@ function Shot($name) {
 }
 
 # A fresh CI machine has no notes, so the strip is the bare 120 px bar.
+# A fresh runner is a new install, which keeps the edge off until activated (licence.rs): mark it activated.
+$data = Join-Path $env:APPDATA "com.asinadarsh.edge"
+New-Item -ItemType Directory -Force -Path $data | Out-Null
+Set-Content -Path (Join-Path $data "licence.json") -Value '{"smoke_test":true}' -Encoding ascii
 $p = Start-Process -FilePath $Exe -PassThru -RedirectStandardError "$PWD\smoke-app.log"
 Start-Sleep -Seconds 20
 Check (-not $p.HasExited) "the app is still running after 20 s"
