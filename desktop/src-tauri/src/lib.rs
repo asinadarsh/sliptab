@@ -2,6 +2,7 @@ mod edge;
 mod google;
 mod home;
 mod hotkey;
+mod licence;
 pub mod mcp;
 mod settings;
 mod sync;
@@ -419,6 +420,23 @@ struct Platform {
     os: &'static str,
 }
 
+/// Turns on the edge bar and the shortcut once a new install is activated (see licence.rs).
+pub(crate) fn start_edge(app: &tauri::AppHandle) {
+    let Some(cfg) = app.state::<AppSettings>().current.lock().ok().map(|c| c.clone()) else { return };
+    if let Err(e) = hotkey::apply(app, &cfg.hotkey, None) {
+        eprintln!("hotkey: {e}");
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        if let Err(e) = edge::place(&w, false, &cfg, 0, None) {
+            eprintln!("edge: {e}");
+        }
+        if cfg.show_bar || edge::backend() == "x11" {
+            let _ = w.show();
+        }
+    }
+    let _ = tauri::Emitter::emit(app, sync::NOTES_EVENT, ()); // the edge reloads and sets its tabs
+}
+
 #[tauri::command]
 fn platform() -> Platform {
     // X11 and Windows keep the window panel-sized and change only its input region.
@@ -596,13 +614,19 @@ pub fn run() {
             notes_core::client::set_app(kind, &app.package_info().version.to_string());
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
+            let existed = dir.join("notes.db").exists();
             let store = Store::open(dir.join("notes.db"), device_id(&dir)?)?;
+            app.manage(licence::Licence::load(&dir, existed));
+            let activated = app.state::<licence::Licence>().activated();
             app.manage(Notes(Mutex::new(store)));
             sync::start(app.handle(), &dir);
             watch_other_writers(app.handle().clone());
             let loaded = settings::load(&dir);
-            if let Err(e) = hotkey::apply(app.handle(), &loaded.hotkey, None) {
-                eprintln!("hotkey: {e}"); // shown in settings via get_hotkey's error
+            // A new install keeps the edge and the shortcut off until it is activated.
+            if activated {
+                if let Err(e) = hotkey::apply(app.handle(), &loaded.hotkey, None) {
+                    eprintln!("hotkey: {e}"); // shown in settings via get_hotkey's error
+                }
             }
             let window = app.get_webview_window("main").expect("main window is declared in tauri.conf.json");
             let placed = edge::place(&window, false, &loaded, 0, None)?;
@@ -621,7 +645,7 @@ pub fn run() {
                     });
                 });
             }
-            if probe_settings.show_bar || edge::backend() == "x11" {
+            if activated && (probe_settings.show_bar || edge::backend() == "x11") {
                 window.show()?; // X11 hides the bar with an empty input shape instead of unmapping
             }
             #[cfg(desktop)]
@@ -697,6 +721,9 @@ pub fn run() {
             note_detach,
             sync::media_get,
             sync::billing_checkout,
+            licence::licence_status,
+            licence::licence_check,
+            licence::licence_buy,
             sync::billing_portal,
             sync::media_open,
             sync::media_save,

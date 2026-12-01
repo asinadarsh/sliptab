@@ -73,6 +73,12 @@ pub fn place(
     tabs: usize,
     peek: Option<Local>,
 ) -> tauri::Result<Option<Rect>> {
+    // A new install shows no edge until it is activated (licence.rs).
+    use tauri::Manager;
+    if window.try_state::<crate::licence::Licence>().is_some_and(|l| !l.activated()) {
+        window.hide()?;
+        return Ok(None);
+    }
     let Some(monitor) = window.current_monitor()?.or(window.primary_monitor()?) else {
         return Ok(None);
     };

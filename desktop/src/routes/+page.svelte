@@ -115,9 +115,46 @@
   // ---- sync (runs in Rust; the page shows its status and does sign-in)
   type SyncStatus = {
     email: string | null; lastSyncedAt: number | null; error: string | null; received: number; beta: boolean;
-    trialEndsAt: number | null; paidUntil: number | null; billing: boolean;
+    trialEndsAt: number | null; paidUntil: number | null; billing: boolean; devices: number;
   };
-  let sync: SyncStatus = $state({ email: null, lastSyncedAt: null, error: null, received: 0, beta: false, trialEndsAt: null, paidUntil: null, billing: false });
+  let sync: SyncStatus = $state({ email: null, lastSyncedAt: null, error: null, received: 0, beta: false, trialEndsAt: null, paidUntil: null, billing: false, devices: 0 });
+  /** This install is activated (licence.rs); a new one shows the activation step first. */
+  let licensed = $state(true);
+  let licenceLoaded = $state(false);
+
+  /* Sync is offered once Sliptab has earned it, never during setup: on a second signed-in device,
+     once there are 20 notes to lose, or after a week. "Later" waits a week; after the third, never. */
+  const OFFER_KEY = "sliptab-sync-offer";
+  const offerState = (): { first: number; until: number; n: number } => {
+    try {
+      const v = JSON.parse(localStorage.getItem(OFFER_KEY) ?? "null");
+      if (v && typeof v.first === "number") return v;
+    } catch {}
+    const v = { first: Date.now(), until: 0, n: 0 };
+    try { localStorage.setItem(OFFER_KEY, JSON.stringify(v)); } catch {}
+    return v;
+  };
+  let offerSeen = $state(offerState());
+  const offer = $derived.by(() => {
+    const now = Date.now();
+    if (!licensed || !cfg.onboarded || offerSeen.n >= 3 || offerSeen.until > now) return null;
+    if ((sync.paidUntil ?? 0) > now || (sync.trialEndsAt ?? 0) > now) return null; // already has Sync
+    if (sync.email && !sync.billing) return null;
+    const n = all.length;
+    if (sync.devices >= 2) return `You use Sliptab on ${sync.devices} devices. Sync keeps your notes the same on all of them and keeps a copy in the cloud.`;
+    if (n >= 20) return `Your ${n} notes live only on this computer. Sync keeps a copy in the cloud, so a new laptop gets them all back.`;
+    if (now - offerSeen.first > 7 * 86_400_000) return "Sync keeps a copy of your notes in the cloud and puts them on your other computers.";
+    return null;
+  });
+  function offerLater() {
+    offerSeen = { ...offerSeen, until: Date.now() + 7 * 86_400_000, n: offerSeen.n + 1 };
+    try { localStorage.setItem(OFFER_KEY, JSON.stringify(offerSeen)); } catch {}
+  }
+  async function offerTry() {
+    offerLater(); // the checkout opens in the browser; don't ask again meanwhile
+    if (!sync.email) await signInGoogle();
+    if (sync.email) await billing("yearly");
+  }
   /** Saved posts: for everyone since v1. */
   const savesOn = true;
   /** Settings → Sync: the plan in one line, e.g. "Free trial · 23 days left". */
@@ -882,6 +919,8 @@
     // Theme, layout, side … changed in the other window.
     void listen<Settings>("settings-changed", (e) => (cfg = e.payload));
     void invoke<SyncStatus>("sync_status").then((st) => (sync = st));
+    void invoke<boolean>("licence_status").then((v) => ((licensed = v), (licenceLoaded = true)));
+    void listen("licence-activated", () => (licensed = true));
     void listen("saves-updated", () => void refresh());
     void listen<string>("update-ready", (e) => (update = { version: e.payload, ready: true }));
     void listen<{ version: string; url: string }>("update-available", (e) => (update = { version: e.payload.version, ready: false, url: e.payload.url }));
@@ -1130,11 +1169,19 @@
 
   {/if}
 
-  {#if standalone && cfgLoaded && !cfg.onboarded}
+  {#if standalone && cfgLoaded && licenceLoaded && !cfg.onboarded}
     <Onboarding
       beta={savesOn}
       {os}
       {sync}
+      {licensed}
+      onCheckLicence={async () => {
+        const r = await invoke<{ activated: boolean; email: string | null; error: string | null }>("licence_check");
+        if (r.activated) licensed = true;
+        return r;
+      }}
+      onBuy={() => invoke("licence_buy")}
+      onTrySync={() => billing("yearly")}
       hotkey={cfg.hotkey}
       side={cfg.side}
       onSignIn={signInGoogle}
@@ -1178,6 +1225,14 @@
       {:else if update?.url}
         <button onclick={() => invoke("open_link", { url: update!.url })}>Download</button>
       {/if}
+    </div>
+  {/if}
+
+  {#if standalone && offer && !update && !tooOld}
+    <div class="update offer" role="status">
+      <span>{offer} <b>7 days free</b>, then $15 a year.</span>
+      <button onclick={offerTry}>Try Sync free</button>
+      <button class="later" onclick={offerLater}>Later</button>
     </div>
   {/if}
 
@@ -1504,6 +1559,16 @@
     font-size: 13px;
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.2);
     white-space: nowrap;
+  }
+  .update.offer {
+    max-width: min(640px, calc(100vw - 48px));
+    line-height: 1.4;
+  }
+  .update.offer .later {
+    background: transparent;
+    color: inherit;
+    opacity: 0.8;
+    font-weight: 500;
   }
   .update.urgent {
     background: #b4232a;

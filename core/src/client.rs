@@ -79,6 +79,17 @@ pub struct Me {
     /// The server sells subscriptions: show Subscribe.
     #[serde(default)]
     pub billing: bool,
+    /// This account may use the desktop app (bought it, pays for sync, or signed up before it
+    /// went paid). Older servers don't say, and everyone owned the app then.
+    #[serde(default = "yes")]
+    pub owns_app: bool,
+    /// Signed-in devices on this account; 0 from older servers.
+    #[serde(default)]
+    pub devices: i64,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -220,6 +231,18 @@ impl Client {
         let body = serde_json::json!({ "plan": plan });
         Ok(self
             .post::<Url>("/v1/billing/checkout", Some(token), &body)?
+            .ok_or_else(|| server("empty answer"))?
+            .url)
+    }
+
+    /// The $4.99 checkout for the desktop app; None when this account already owns it.
+    pub fn buy_app_url(&self, token: &str) -> Result<Option<String>> {
+        #[derive(Deserialize)]
+        struct Buy {
+            url: Option<String>,
+        }
+        Ok(self
+            .post::<Buy>("/v1/billing/app", Some(token), &serde_json::json!({}))?
             .ok_or_else(|| server("empty answer"))?
             .url)
     }

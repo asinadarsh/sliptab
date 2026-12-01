@@ -3,6 +3,7 @@
      right. The two "try it" steps tick themselves when the user really opens the edge and presses
      the shortcut. -->
 <script lang="ts">
+  import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
   import { fade, fly } from "svelte/transition";
@@ -16,16 +17,91 @@
     side,
     onSignIn,
     onDone,
+    licensed = true,
+    onCheckLicence,
+    onBuy,
+    onTrySync,
   }: {
     os: "macos" | "windows" | "linux";
     /** Beta accounts also hear about Saved posts. */
     beta?: boolean;
-    sync: { email: string | null; error: string | null };
+    sync: { email: string | null; error: string | null; trialEndsAt?: number | null; paidUntil?: number | null };
     hotkey: string;
     side: "left" | "right";
     onSignIn: () => Promise<void> | void;
     onDone: (startAtLogin: boolean) => Promise<void>;
+    /** False on a new install: activate first (sign in, check the purchase, or buy). */
+    licensed?: boolean;
+    onCheckLicence?: () => Promise<{ activated: boolean; email: string | null; error: string | null }>;
+    onBuy?: () => Promise<unknown>;
+    onTrySync?: () => Promise<void>;
   } = $props();
+
+  // ---- activation (new installs only; see licence.rs)
+  // Read once on purpose: the tour keeps its "Activate" crumb after activation.
+  // svelte-ignore state_referenced_locally
+  const needsActivation = !licensed;
+  let act: "signin" | "checking" | "notowned" | "waiting" | "done" = $state(needsActivation ? "signin" : "done");
+  let actEmail: string | null = $state(null);
+  let actErr = $state("");
+  let actBusy = $state(false);
+  let poll: ReturnType<typeof setTimeout> | undefined;
+  async function check(quiet = false) {
+    if (!onCheckLicence) return;
+    if (!quiet) act = "checking";
+    actErr = "";
+    try {
+      const r = await onCheckLicence();
+      actEmail = r.email;
+      if (r.activated) {
+        act = "done";
+        clearTimeout(poll);
+        setTimeout(() => act === "done" && (activatedShown = true), ms(900));
+        return;
+      }
+      if (r.error) actErr = "Couldn't reach Sliptab. Check your internet connection and try again.";
+      act = r.email ? (act === "waiting" ? "waiting" : "notowned") : "signin";
+    } catch (e) {
+      actErr = `${e}`;
+      act = actEmail ? "notowned" : "signin";
+    }
+  }
+  let activatedShown = $state(!needsActivation);
+  async function signInThenCheck() {
+    actBusy = true;
+    try {
+      await onSignIn();
+    } finally {
+      actBusy = false;
+    }
+    if (sync.email) await check();
+  }
+  async function otherAccount() {
+    actBusy = true;
+    try {
+      await invoke("sync_sign_out");
+    } catch {}
+    actBusy = false;
+    actEmail = null;
+    await signInThenCheck();
+  }
+  async function buy() {
+    actErr = "";
+    try {
+      await onBuy?.();
+    } catch (e) {
+      actErr = `${e}`;
+      return;
+    }
+    act = "waiting";
+    const started = Date.now();
+    const tick = async () => {
+      await check(true);
+      if (act !== "done" && Date.now() - started < 15 * 60_000) poll = setTimeout(tick, 4000);
+    };
+    poll = setTimeout(tick, 4000);
+  }
+  const syncOn = $derived(Math.max(sync.trialEndsAt ?? 0, sync.paidUntil ?? 0) > Date.now());
 
   const STEPS = ["Welcome", "Your edge", "Shortcut", "Phone", "Ready"];
   let step = $state(Math.min(4, Number(new URLSearchParams(location.search).get("step")) || 0)); // ?step= only in dev builds
@@ -65,7 +141,11 @@
         if (step === 2) autoNext(2);
       }),
     ];
-    return () => off.forEach((p) => void p.then((f) => f()));
+    if (needsActivation && sync.email) void check(); // signed in already (e.g. reopened mid-way)
+    return () => {
+      off.forEach((p) => void p.then((f) => f()));
+      clearTimeout(poll);
+    };
   });
 
   async function finish() {
@@ -80,8 +160,12 @@
 {#if !leaving}
   <div class="tour" out:fade={{ duration: ms(260) }} role="dialog" aria-modal="true" aria-label="Welcome to Sliptab">
     <ol class="steps">
+      {#if needsActivation}
+        <li class:on={!activatedShown} class:past={activatedShown}>Activate</li>
+        <li class="sep" aria-hidden="true">›</li>
+      {/if}
       {#each STEPS as s, i}
-        <li class:on={i === step} class:past={i < step}>
+        <li class:on={activatedShown && i === step} class:past={activatedShown && i < step}>
           {#if i < step}<button onclick={() => go(i)}>{s}</button>{:else}{s}{/if}
         </li>
         {#if i < STEPS.length - 1}<li class="sep" aria-hidden="true">›</li>{/if}
@@ -92,9 +176,35 @@
       <!-- left: what to do -->
       <div class="left">
         <div class="brand"><span class="logo" aria-hidden="true"><span></span></span>Sliptab</div>
-        {#key step}
+        {#key activatedShown ? step : -1}
           <div class="copy" in:fly={slide()}>
-            {#if step === 0}
+            {#if !activatedShown}
+              {#if act === "done"}
+                <h1>Sliptab is yours</h1>
+                <div class="status ok"><span class="tick">✓</span> Activated{actEmail ? ` for ${actEmail}` : ""}. Sliptab now works offline.</div>
+              {:else if act === "signin" || act === "checking"}
+                <h1>Activate Sliptab</h1>
+                <p>Sign in with the Google account you bought Sliptab with. You only do this once; after that Sliptab works offline.</p>
+                <button class="primary" disabled={actBusy || act === "checking"} onclick={signInThenCheck}>
+                  <svg viewBox="0 0 48 48" width="16" height="16" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+                  {act === "checking" ? "Checking…" : "Continue with Google"}
+                </button>
+                {#if actErr || sync.error}<span class="fine err">{actErr || sync.error}</span>{/if}
+                <span class="fine">Haven't bought it yet? You can after signing in: $4.99 once, full refund within 14 days.</span>
+              {:else}
+                <h1>{act === "waiting" ? "Finish in your browser" : "Get Sliptab"}</h1>
+                {#if act === "waiting"}
+                  <p>Pay in the browser window that opened. Sliptab unlocks here a few seconds later.</p>
+                  <div class="status"><span class="pulse"></span> Waiting for your payment</div>
+                  <button class="link" onclick={buy}>Open the checkout again</button>
+                {:else}
+                  <p><b>{actEmail}</b> hasn't bought Sliptab yet. It's $4.99 once, with every update included and a full refund within 14 days.</p>
+                  <button class="primary" onclick={buy}>Buy for $4.99</button>
+                {/if}
+                {#if actErr}<span class="fine err">{actErr}</span>{/if}
+                <button class="link" disabled={actBusy} onclick={otherAccount}>Bought it with another Google account?</button>
+              {/if}
+            {:else if step === 0}
               <h1>Let's get you started</h1>
               <p>{beta ? "Notes and saved posts, right on the edge of your screen." : "Quick notes, right on the edge of your screen."}</p>
               <button class="primary" onclick={() => go(1)}>Get started <span aria-hidden="true">→</span></button>
@@ -115,9 +225,13 @@
               <span class="fine">You can change it any time in Settings.</span>
             {:else if step === 3}
               <h1>Bring your phone along</h1>
-              {#if sync.email}
+              {#if sync.email && syncOn}
                 <p>Signed in as <b>{sync.email}</b>. {beta ? "Notes and saves sync both ways." : "Your notes sync both ways."}</p>
                 <button class="primary" onclick={() => go(4)}>Continue</button>
+              {:else if sync.email}
+                <p>Sync puts your notes on your phone and other computers, and keeps a copy in the cloud. It's 7 days free, then $15 a year, whenever you want it: Settings, Sync.</p>
+                <button class="primary" onclick={() => go(4)}>Continue</button>
+                {#if onTrySync}<button class="link" onclick={() => void onTrySync?.()}>Try Sync free for 7 days</button>{/if}
               {:else}
                 <p>Sign in with the Google account you use in Sliptab on your phone. Sync is $1.99 a month or $15 a year, after a 7-day free trial.</p>
                 <button class="primary" onclick={() => onSignIn()}>
@@ -139,7 +253,7 @@
             {/if}
           </div>
         {/key}
-        {#if step > 0 && step < STEPS.length - 1}
+        {#if activatedShown && step > 0 && step < STEPS.length - 1}
           <button class="back" onclick={() => go(step - 1)}>← Back</button>
         {/if}
       </div>

@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::{CmdResult, Notes};
 
-const SERVER: &str = "https://edge-sync.forcesync.in";
+pub const SERVER: &str = "https://edge-sync.forcesync.in";
 pub const STATUS_EVENT: &str = "sync-status";
 pub const NOTES_EVENT: &str = "notes-changed";
 /// Saves got their title, thumbnail or folder: the page reloads its lists.
@@ -34,6 +34,14 @@ struct Account {
     paid_until: Option<i64>,
     #[serde(default)]
     billing: bool,
+    /// Signed-in devices on the account, from /v1/me: a second one is when Sync is offered.
+    #[serde(default)]
+    devices: i64,
+}
+
+/// The signed-in account's address and token, for the licence check.
+pub fn signed_in(app: &AppHandle) -> Option<(String, String)> {
+    app.state::<SyncState>().account().map(|a| (a.email, a.token))
 }
 
 /// Signed in with a running trial or subscription (what sync and AI agents need), from the
@@ -67,6 +75,7 @@ pub struct Status {
     trial_ends_at: Option<i64>,
     paid_until: Option<i64>,
     billing: bool,
+    devices: i64,
 }
 
 /// When the account was last re-read from the server; 0 makes the next sync re-read it (after a
@@ -75,8 +84,8 @@ static LAST_ME: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new
 
 impl Status {
     fn plan(mut self, a: &Account) -> Self {
-        (self.trial_ends_at, self.paid_until, self.billing) =
-            (a.trial_ends_at, a.paid_until, a.billing);
+        (self.trial_ends_at, self.paid_until, self.billing, self.devices) =
+            (a.trial_ends_at, a.paid_until, a.billing, a.devices);
         self
     }
 }
@@ -210,6 +219,9 @@ fn run(app: &AppHandle) {
             };
         }
         Err(e) => {
+            if matches!(e, ClientError::SubscriptionRequired) {
+                refresh_beta(&st, &account, &mut status); // no sync yet: keep the plan and devices current
+            }
             if matches!(e, ClientError::UpdateRequired(_)) {
                 crate::update::check_soon(app); // the server refuses this version: update now
             }
@@ -240,6 +252,7 @@ fn refresh_beta(st: &SyncState, account: &Account, status: &mut Status) {
         trial_ends_at: Some(me.trial_ends_at),
         paid_until: me.paid_until,
         billing: me.billing,
+        devices: me.devices,
     };
     *status = std::mem::take(status).plan(&updated);
     if let Ok(json) = serde_json::to_string(&updated) {
@@ -247,7 +260,7 @@ fn refresh_beta(st: &SyncState, account: &Account, status: &mut Status) {
     }
 }
 
-fn now_ms() -> i64 {
+pub fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64)
@@ -299,8 +312,8 @@ pub async fn sync_sign_in_google(app: AppHandle) -> CmdResult<Status> {
         Ok((me, token))
     })
     .await?;
-    let (trial_ends_at, paid_until, billing) =
-        (Some(email.trial_ends_at), email.paid_until, email.billing);
+    let (trial_ends_at, paid_until, billing, devices) =
+        (Some(email.trial_ends_at), email.paid_until, email.billing, email.devices);
     let (email, beta) = (email.email, email.beta);
     let st = app.state::<SyncState>();
     let json = serde_json::to_string(&Account {
@@ -310,6 +323,7 @@ pub async fn sync_sign_in_google(app: AppHandle) -> CmdResult<Status> {
         trial_ends_at,
         paid_until,
         billing,
+        devices,
     })
     .map_err(|e| e.to_string())?;
     // A different account than this laptop last synced with: start over (see Store::use_account).
@@ -325,6 +339,7 @@ pub async fn sync_sign_in_google(app: AppHandle) -> CmdResult<Status> {
         trial_ends_at,
         paid_until,
         billing,
+        devices,
         ..Status::default()
     };
     *st.status.lock().map_err(|e| e.to_string())? = status.clone();
