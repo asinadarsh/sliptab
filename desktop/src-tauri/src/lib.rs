@@ -87,14 +87,16 @@ fn notes_search(s: State<Notes>, query: String) -> CmdResult<Vec<Note>> {
 }
 
 #[tauri::command]
-fn note_create(s: State<Notes>, body: String, sync: State<SyncState>) -> CmdResult<Note> {
+fn note_create(s: State<Notes>, body: String, sync: State<SyncState>, licence: State<licence::Licence>) -> CmdResult<Note> {
+    licence.writable()?;
     let n = with_store(&s, |st| st.create(&body))?;
     sync.kick(false);
     Ok(n)
 }
 
 #[tauri::command]
-fn note_update(s: State<Notes>, id: Uuid, body: String, sync: State<SyncState>) -> CmdResult<Note> {
+fn note_update(s: State<Notes>, id: Uuid, body: String, sync: State<SyncState>, licence: State<licence::Licence>) -> CmdResult<Note> {
+    licence.writable()?;
     let n = with_store(&s, |st| st.update_body(id, &body))?;
     sync.kick(false);
     Ok(n)
@@ -107,7 +109,9 @@ fn note_move_pin(
     id: Uuid,
     before: Option<Uuid>,
     sync: State<SyncState>,
+    licence: State<licence::Licence>,
 ) -> CmdResult<Note> {
+    licence.writable()?;
     let n = with_store(&s, |st| st.move_pin(id, before))?;
     sync.kick(false);
     Ok(n)
@@ -185,7 +189,9 @@ fn note_set_pinned(
     id: Uuid,
     pinned: bool,
     sync: State<SyncState>,
+    licence: State<licence::Licence>,
 ) -> CmdResult<Note> {
+    licence.writable()?;
     let n = with_store(&s, |st| st.set_pinned(id, pinned))?;
     sync.kick(false);
     Ok(n)
@@ -197,8 +203,10 @@ fn note_set_pinned(
 fn note_attach(
     s: State<Notes>,
     sync: State<SyncState>,
+    licence: State<licence::Licence>,
     request: tauri::ipc::Request,
 ) -> CmdResult<Note> {
+    licence.writable()?;
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
         return Err("expected the file's bytes".into());
     };
@@ -299,7 +307,8 @@ fn saves_search(s: State<Notes>, query: String) -> CmdResult<Vec<Note>> {
 
 /// Saves the link in `text`. Returns the save and whether it is new (false: already saved).
 #[tauri::command]
-fn save_create(s: State<Notes>, text: String, sync: State<SyncState>) -> CmdResult<(Note, bool)> {
+fn save_create(s: State<Notes>, text: String, sync: State<SyncState>, licence: State<licence::Licence>) -> CmdResult<(Note, bool)> {
+    licence.writable()?;
     if notes_core::Link::from_text(&text).is_none() {
         return Err("There is no link to save in that text.".into());
     }
@@ -374,7 +383,9 @@ fn note_set_color(
     id: Uuid,
     color: Option<String>,
     sync: State<SyncState>,
+    licence: State<licence::Licence>,
 ) -> CmdResult<Note> {
+    licence.writable()?;
     let n = with_store(&s, |st| st.set_color(id, color.as_deref()))?;
     sync.kick(false);
     Ok(n)

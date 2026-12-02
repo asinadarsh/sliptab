@@ -32,7 +32,7 @@
     onDone: (startAtLogin: boolean) => Promise<void>;
     /** False on a new install: activate first (sign in, check the purchase, or buy). */
     licensed?: boolean;
-    onCheckLicence?: () => Promise<{ activated: boolean; email: string | null; error: string | null }>;
+    onCheckLicence?: () => Promise<{ activated: boolean; email: string | null; error: string | null; trialEndsAt: number | null }>;
     onBuy?: () => Promise<unknown>;
     onTrySync?: () => Promise<void>;
   } = $props();
@@ -43,6 +43,7 @@
   const needsActivation = !licensed;
   let act: "signin" | "checking" | "notowned" | "waiting" | "done" = $state(needsActivation ? "signin" : "done");
   let actEmail: string | null = $state(null);
+  let actTrialEnds: number | null = $state(null);
   let actErr = $state("");
   let actBusy = $state(false);
   let poll: ReturnType<typeof setTimeout> | undefined;
@@ -53,6 +54,7 @@
     try {
       const r = await onCheckLicence();
       actEmail = r.email;
+      actTrialEnds = r.trialEndsAt;
       if (r.activated) {
         act = "done";
         clearTimeout(poll);
@@ -180,8 +182,13 @@
           <div class="copy" in:fly={slide()}>
             {#if !activatedShown}
               {#if act === "done"}
-                <h1>Sliptab is yours</h1>
-                <div class="status ok"><span class="tick">✓</span> Activated{actEmail ? ` for ${actEmail}` : ""}. Sliptab now works offline.</div>
+                {#if actTrialEnds}
+                  <h1>Your free trial has started</h1>
+                  <div class="status ok"><span class="tick">✓</span> Sliptab is yours to try until {new Date(actTrialEnds).toLocaleDateString(undefined, { month: "long", day: "numeric" })}. Buy it any time for $4.99 to keep adding notes after that.</div>
+                {:else}
+                  <h1>Sliptab is yours</h1>
+                  <div class="status ok"><span class="tick">✓</span> Activated{actEmail ? ` for ${actEmail}` : ""}. Sliptab now works offline.</div>
+                {/if}
               {:else if act === "signin" || act === "checking"}
                 <h1>Activate Sliptab</h1>
                 <p>Sign in with the Google account you bought Sliptab with. You only do this once; after that Sliptab works offline.</p>

@@ -245,6 +245,7 @@ fn refresh_beta(st: &SyncState, account: &Account, status: &mut Status) {
         return;
     };
     status.beta = me.beta;
+    crate::licence::from_server(&st.app, &me.app_access, &me.email, me.app_trial_ends_at);
     let updated = Account {
         email: account.email.clone(),
         token: account.token.clone(),

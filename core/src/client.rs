@@ -86,6 +86,16 @@ pub struct Me {
     /// Signed-in devices on this account; 0 from older servers.
     #[serde(default)]
     pub devices: i64,
+    /// "owned", "trial" or "none" (see the server's /v1/me). Older servers: "owned".
+    #[serde(default = "owned")]
+    pub app_access: String,
+    /// When the desktop app's trial ends (ms since the epoch).
+    #[serde(default)]
+    pub app_trial_ends_at: Option<i64>,
+}
+
+fn owned() -> String {
+    "owned".into()
 }
 
 fn yes() -> bool {

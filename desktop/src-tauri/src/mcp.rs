@@ -59,7 +59,12 @@ pub fn serve() {
             Ok(msg) => {
                 note_use(&dir, &msg, &mut client);
                 let plan = Plan {
-                    access: settings::load(&dir).mcp_access,
+                    // A trial that ended (and wasn't bought) leaves agents read-only, like the app.
+                    access: match settings::load(&dir).mcp_access {
+                        a @ (McpAccess::Off | McpAccess::Read) => a,
+                        _ if crate::licence::locked_in(&dir) => McpAccess::Read,
+                        a => a,
+                    },
                     subscribed: crate::sync::subscribed(&dir),
                 };
                 handle(&msg, &mut store, plan)

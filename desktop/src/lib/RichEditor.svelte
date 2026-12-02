@@ -12,6 +12,7 @@
     onopenlink,
     onfiles,
     el = $bindable(),
+    readonly = false,
   }: {
     value: string;
     oninput?: () => void;
@@ -19,6 +20,8 @@
     /** Images or audio pasted or dropped into the editor. */
     onfiles?: (files: File[]) => void;
     el?: HTMLDivElement;
+    /** The free trial ended: notes can be read and copied, not changed. */
+    readonly?: boolean;
   } = $props();
 
   let composing = false;
@@ -334,7 +337,8 @@
 <div
   class="rich"
   bind:this={el}
-  contenteditable="true"
+  contenteditable={readonly ? "false" : "true"}
+  aria-readonly={readonly}
   role="textbox"
   aria-multiline="true"
   tabindex="0"

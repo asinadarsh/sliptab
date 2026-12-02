@@ -121,6 +121,41 @@
   /** This install is activated (licence.rs); a new one shows the activation step first. */
   let licensed = $state(true);
   let licenceLoaded = $state(false);
+  type LicenceStatus = { activated: boolean; locked: boolean; trialEndsAt: number | null };
+  let licence: LicenceStatus = $state({ activated: true, locked: false, trialEndsAt: null });
+  const loadLicence = () =>
+    invoke<LicenceStatus>("licence_status").then((v) => {
+      licence = v;
+      licensed = v.activated;
+      licenceLoaded = true;
+    });
+  /** The free trial ended and the app wasn't bought: read-only until it is. */
+  const locked = $derived(licence.locked);
+  /** "Your free trial ends in 2 days" for the last 3 days of a trial. */
+  const trialEnding = $derived.by(() => {
+    if (locked || !licence.trialEndsAt) return null;
+    const days = Math.ceil((licence.trialEndsAt - Date.now()) / 86_400_000);
+    return days <= 3 ? (days <= 1 ? "Your free trial of Sliptab ends today." : `Your free trial of Sliptab ends in ${days} days.`) : null;
+  });
+  let buyMsg = $state("");
+  async function buyApp() {
+    buyMsg = "";
+    try {
+      await invoke("licence_buy");
+      buyMsg = "Finish in your browser. Sliptab unlocks here a few seconds after you pay.";
+      const started = Date.now();
+      const tick = async () => {
+        await invoke("licence_check").catch(() => {});
+        await loadLicence();
+        if (licence.locked || licence.trialEndsAt) {
+          if (Date.now() - started < 15 * 60_000) setTimeout(tick, 4000);
+        } else buyMsg = "";
+      };
+      setTimeout(tick, 4000);
+    } catch (e) {
+      buyMsg = `${e}`;
+    }
+  }
 
   /* Sync is offered once Sliptab has earned it, never during setup: on a second signed-in device,
      once there are 20 notes to lose, or after a week. "Later" waits a week; after the third, never. */
@@ -137,7 +172,7 @@
   let offerSeen = $state(offerState());
   const offer = $derived.by(() => {
     const now = Date.now();
-    if (!licensed || !cfg.onboarded || offerSeen.n >= 3 || offerSeen.until > now) return null;
+    if (!licensed || licence.trialEndsAt || !cfg.onboarded || offerSeen.n >= 3 || offerSeen.until > now) return null;
     if ((sync.paidUntil ?? 0) > now || (sync.trialEndsAt ?? 0) > now) return null; // already has Sync
     if (sync.email && !sync.billing) return null;
     const n = all.length;
@@ -919,8 +954,13 @@
     // Theme, layout, side … changed in the other window.
     void listen<Settings>("settings-changed", (e) => (cfg = e.payload));
     void invoke<SyncStatus>("sync_status").then((st) => (sync = st));
-    void invoke<boolean>("licence_status").then((v) => ((licensed = v), (licenceLoaded = true)));
-    void listen("licence-activated", () => (licensed = true));
+    void loadLicence();
+    void listen("licence-activated", () => void loadLicence());
+    // A trial can end while the app is open; a write refused for that shows the Buy banner.
+    setInterval(() => void loadLicence(), 60_000);
+    addEventListener("unhandledrejection", (e) => {
+      if (e.reason === "trial_ended") void loadLicence();
+    });
     void listen("saves-updated", () => void refresh());
     void listen<string>("update-ready", (e) => (update = { version: e.payload, ready: true }));
     void listen<{ version: string; url: string }>("update-available", (e) => (update = { version: e.payload.version, ready: false, url: e.payload.url }));
@@ -1064,6 +1104,7 @@
     <textarea
       bind:this={quickEl}
       bind:value={quick}
+      disabled={locked}
       rows={variant === "slim" ? 1 : variant === "big" ? 2 : 3}
       onkeydown={(e) => {
         if (e.key === "Enter" && !e.shiftKey) {
@@ -1071,7 +1112,7 @@
           void addQuick();
         }
       }}
-      placeholder={tab === "saved" ? "Paste a link to save it" : variant === "slim" ? "+ New note" : variant === "tile" ? "+ New note" : "Write a thought…"}
+      placeholder={locked ? "Trial ended. Buy Sliptab to add notes" : tab === "saved" ? "Paste a link to save it" : variant === "slim" ? "+ New note" : variant === "tile" ? "+ New note" : "Write a thought…"}
       aria-label="New note"
     ></textarea>
     {#if variant !== "slim"}
@@ -1176,8 +1217,8 @@
       {sync}
       {licensed}
       onCheckLicence={async () => {
-        const r = await invoke<{ activated: boolean; email: string | null; error: string | null }>("licence_check");
-        if (r.activated) licensed = true;
+        const r = await invoke<{ activated: boolean; email: string | null; error: string | null; trialEndsAt: number | null }>("licence_check");
+        if (r.activated) await loadLicence();
         return r;
       }}
       onBuy={() => invoke("licence_buy")}
@@ -1228,7 +1269,16 @@
     </div>
   {/if}
 
-  {#if standalone && offer && !update && !tooOld}
+  {#if (locked || trialEnding) && !tooOld && (standalone || shown)}
+    <div class="update offer" class:urgent={locked} role="status">
+      <span>
+        {#if locked}Your free trial has ended. Your notes are safe: you can still read, copy and delete them. Buy Sliptab to add and edit notes again.
+        {:else}{trialEnding} Buy it to keep adding notes.{/if}
+        {#if buyMsg}<br />{buyMsg}{/if}
+      </span>
+      <button onclick={buyApp}>Buy for $4.99</button>
+    </div>
+  {:else if standalone && offer && !update && !tooOld}
     <div class="update offer" role="status">
       <span>{offer} <b>7 days free</b>, then $15 a year.</span>
       <button onclick={offerTry}>Try Sync free</button>
@@ -1434,7 +1484,7 @@
         }
       }}>
         <Attachments items={liveAttachments(editing)} onremove={detach} />
-        <RichEditor bind:this={rich} bind:el={editorEl} bind:value={draft} oninput={scheduleSave} onfiles={attach} onopenlink={(href) => void invoke("open_link", { url: href })} />
+        <RichEditor readonly={locked} bind:this={rich} bind:el={editorEl} bind:value={draft} oninput={scheduleSave} onfiles={attach} onopenlink={(href) => void invoke("open_link", { url: href })} />
       </div>
     {:else if tab === "saved"}
       {@render header()}
