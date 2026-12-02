@@ -5,6 +5,7 @@
 //! - "trial": activated until the trial ends; after that the app is read-only (notes can be read,
 //!   copied and deleted, not added or edited, and AI agents can only read) until it is bought;
 //! - "none": not activated; the window offers the $4.99 checkout.
+//!
 //! An install that already had notes (an earlier version) counts as owned, so updating never
 //! locks anyone out. Until activation the edge bar and the shortcut stay off.
 // ponytail: the licence is a plain file in the app's data folder and the trial end is compared
