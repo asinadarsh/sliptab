@@ -1276,7 +1276,7 @@
         {:else}{trialEnding} Buy it to keep adding notes.{/if}
         {#if buyMsg}<br />{buyMsg}{/if}
       </span>
-      <button onclick={buyApp}>Buy for $54</button>
+      <button onclick={buyApp}>Buy for $4.99</button>
     </div>
   {:else if standalone && offer && !update && !tooOld}
     <div class="update offer" role="status">
