@@ -9,9 +9,12 @@ import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 const config = {
   preprocess: vitePreprocess(),
   kit: {
-    adapter: adapter({
-      fallback: "index.html",
-    }),
+    adapter: adapter(
+      process.env.SLIPTAB_WEB === "1"
+        ? { pages: "build-web", assets: "build-web", fallback: "index.html" } // sliptab.com/try
+        : { fallback: "index.html" },
+    ),
+    paths: { base: process.env.SLIPTAB_WEB === "1" ? "/try" : "" },
   },
 };
 

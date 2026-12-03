@@ -1,11 +1,18 @@
 import { defineConfig } from "vite";
 import { sveltekit } from "@sveltejs/kit/vite";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 const host = process.env.TAURI_DEV_HOST;
+// `npm run build:web`: the browser version for sliptab.com/try, with the Tauri API answered by src/web.
+const web = process.env.SLIPTAB_WEB === "1";
+const shim = (f) => fileURLToPath(new URL(`./src/web/${f}.ts`, import.meta.url));
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
   plugins: [sveltekit()],
+  resolve: web
+    ? { alias: { "@tauri-apps/api/core": shim("core"), "@tauri-apps/api/event": shim("event"), "@tauri-apps/api/app": shim("app") } }
+    : {},
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
