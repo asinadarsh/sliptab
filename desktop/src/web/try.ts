@@ -51,7 +51,7 @@ function mount() {
   if (home) {
     const bar = document.createElement("div");
     bar.className = "try-bar";
-    bar.innerHTML = `<span>This is the Sliptab window, in your browser. Your notes stay in this browser.</span><a href="${BUY}">Get the app · $4.99</a>`;
+    bar.innerHTML = `<span>This is the Sliptab window, in your browser. Your notes stay in this browser.</span><a href="${BUY}">Get the app · $54</a>`;
     document.body.append(bar);
     return;
   }
@@ -72,7 +72,7 @@ function mount() {
         Sync to your phone and AI agents such as Claude come with Sliptab Sync.
       </div>
       <div class="row">
-        <a class="buy" href="${BUY}">Get Sliptab for $4.99</a>
+        <a class="buy" href="${BUY}">Get Sliptab for $54</a>
         <span class="fine">Once, for Windows, Mac and Linux. Full refund within 14 days.</span>
       </div>
       <p class="fine" style="margin-top:14px">Free, no sign-up. Notes you write here stay in this browser.</p>

@@ -184,7 +184,7 @@
               {#if act === "done"}
                 {#if actTrialEnds}
                   <h1>Your free trial has started</h1>
-                  <div class="status ok"><span class="tick">✓</span> Sliptab is yours to try until {new Date(actTrialEnds).toLocaleDateString(undefined, { month: "long", day: "numeric" })}. Buy it any time for $4.99 to keep adding notes after that.</div>
+                  <div class="status ok"><span class="tick">✓</span> Sliptab is yours to try until {new Date(actTrialEnds).toLocaleDateString(undefined, { month: "long", day: "numeric" })}. Buy it any time for $54 to keep adding notes after that.</div>
                 {:else}
                   <h1>Sliptab is yours</h1>
                   <div class="status ok"><span class="tick">✓</span> Activated{actEmail ? ` for ${actEmail}` : ""}. Sliptab now works offline.</div>
@@ -197,7 +197,7 @@
                   {act === "checking" ? "Checking…" : "Continue with Google"}
                 </button>
                 {#if actErr || sync.error}<span class="fine err">{actErr || sync.error}</span>{/if}
-                <span class="fine">Haven't bought it yet? You can after signing in: $4.99 once, full refund within 14 days.</span>
+                <span class="fine">Haven't bought it yet? You can after signing in: $54 once, full refund within 14 days.</span>
               {:else}
                 <h1>{act === "waiting" ? "Finish in your browser" : "Get Sliptab"}</h1>
                 {#if act === "waiting"}
@@ -205,8 +205,8 @@
                   <div class="status"><span class="pulse"></span> Waiting for your payment</div>
                   <button class="link" onclick={buy}>Open the checkout again</button>
                 {:else}
-                  <p><b>{actEmail}</b> hasn't bought Sliptab yet. It's $4.99 once, with every update included and a full refund within 14 days.</p>
-                  <button class="primary" onclick={buy}>Buy for $4.99</button>
+                  <p><b>{actEmail}</b> hasn't bought Sliptab yet. It's $54 once, with every update included and a full refund within 14 days.</p>
+                  <button class="primary" onclick={buy}>Buy for $54</button>
                 {/if}
                 {#if actErr}<span class="fine err">{actErr}</span>{/if}
                 <button class="link" disabled={actBusy} onclick={otherAccount}>Bought it with another Google account?</button>
