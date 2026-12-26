@@ -9,6 +9,7 @@
   import Compact from "$lib/views/Compact.svelte";
   import Sticky from "$lib/views/Sticky.svelte";
   import Onboarding from "$lib/Onboarding.svelte";
+  import { loadPlan, offer as planOffer, price as planPrice, cap } from "$lib/plan.svelte";
   import RichEditor from "$lib/RichEditor.svelte";
   import Attachments from "$lib/Attachments.svelte";
   import Agents from "$lib/Agents.svelte";
@@ -198,7 +199,7 @@
     const days = (t: number) => Math.max(1, Math.ceil((t - now) / 86_400_000));
     if (sync.paidUntil && sync.paidUntil > now) return { paid: true, text: `Subscribed · renews or ends in ${days(sync.paidUntil)} days` };
     if (sync.trialEndsAt && sync.trialEndsAt > now) return { paid: false, text: `Free trial · ${days(sync.trialEndsAt)} days left` };
-    return { paid: false, text: "Sync and AI agents are off · 14 days free, then $9 a year. Your notes stay here." };
+    return { paid: false, text: `Sync and AI agents are off${planOffer() ? ` · ${planOffer()}` : ""}. Your notes stay here.` };
   });
   async function billing(kind: "monthly" | "yearly" | "portal") {
     syncMsg = "";
@@ -939,6 +940,7 @@
 
   onMount(() => {
     log("page ready");
+    void loadPlan();
     invoke<{ focusOnHover: boolean; fixedWindow: boolean; os: typeof os }>("platform").then((p) => {
       focusOnHover = p.focusOnHover;
       fixedWindow = p.fixedWindow;
@@ -1272,15 +1274,15 @@
   {#if (locked || trialEnding) && !tooOld && (standalone || shown)}
     <div class="update offer" class:urgent={locked} role="status">
       <span>
-        {#if locked}Your free trial has ended. Your notes are safe: you can still read, copy and delete them. Subscribe for $9 a year to add and edit notes again.
+        {#if locked}Your free trial has ended. Your notes are safe: you can still read, copy and delete them. Subscribe{planPrice() ? ` for ${planPrice()}` : ""} to add and edit notes again.
         {:else}{trialEnding} Subscribe to keep adding notes.{/if}
         {#if buyMsg}<br />{buyMsg}{/if}
       </span>
-      <button onclick={buyApp}>Subscribe · $9 a year</button>
+      <button onclick={buyApp}>Subscribe{planPrice() ? ` · ${planPrice()}` : ""}</button>
     </div>
   {:else if standalone && offer && !update && !tooOld}
     <div class="update offer" role="status">
-      <span>{offer} <b>14 days free</b>, then $9 a year.</span>
+      <span>{offer}{#if planOffer()} <b>{cap(planOffer())}.</b>{/if}</span>
       <button onclick={offerTry}>Try Sync free</button>
       <button class="later" onclick={offerLater}>Later</button>
     </div>
@@ -1333,7 +1335,7 @@
           </section>
         {:else}
           <section class="setting col">
-            <div class="sub">Get your phone's notes here. 14 days free, then $9 a year.</div>
+            <div class="sub">Get your phone's notes here.{planOffer() ? ` ${cap(planOffer())}.` : ""}</div>
             <button class="google" disabled={syncBusy} onclick={signInGoogle}>
               <svg viewBox="0 0 48 48" width="16" height="16" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
               {syncBusy ? "Finish signing in in your browser…" : "Continue with Google"}

@@ -51,7 +51,7 @@ function mount() {
   if (home) {
     const bar = document.createElement("div");
     bar.className = "try-bar";
-    bar.innerHTML = `<span>This is the Sliptab window, in your browser. Your notes stay in this browser.</span><a href="${BUY}">Get the app · 14 days free</a>`;
+    bar.innerHTML = `<span>This is the Sliptab window, in your browser. Your notes stay in this browser.</span><a href="${BUY}">Get the app · free trial</a>`;
     document.body.append(bar);
     return;
   }
@@ -69,11 +69,11 @@ function mount() {
       <div class="app">
         <b>In the app, the bar sits on the edge of your whole screen.</b>
         It stays over every app you use, not just this tab, and <b style="display:inline">${keys}</b> opens it from anywhere.
-        Sync to your phone and AI agents such as Claude come with Sliptab Sync.
+        Sync to your phone and AI agents such as Claude are included.
       </div>
       <div class="row">
-        <a class="buy" href="${BUY}">Try the app free for 14 days</a>
-        <span class="fine">Once, for Windows, Mac and Linux. Full refund within 14 days.</span>
+        <a class="buy" href="${BUY}">Try the app free</a>
+        <span class="fine">Windows, Mac and Linux. Cancel before the trial ends and you pay nothing.</span>
       </div>
       <p class="fine" style="margin-top:14px">Free, no sign-up. Notes you write here stay in this browser.</p>
     </div>

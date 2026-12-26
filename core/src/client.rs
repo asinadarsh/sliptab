@@ -114,6 +114,17 @@ pub struct AppStatus {
     pub update_required: bool,
 }
 
+/// What the plan costs, in words to show as they are ("14 days free, then $9 a year"). The
+/// server reads it from the payment provider, so the apps never carry a price.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Plan {
+    pub price: String,
+    pub period: String,
+    pub trial_days: i64,
+    pub offer: String,
+}
+
 #[derive(Deserialize)]
 struct Verified {
     token: String,
@@ -229,6 +240,12 @@ impl Client {
                 if extra.is_empty() { "" } else { "&" }
             ))
             .call();
+        read(resp)?.ok_or_else(|| server("empty answer"))
+    }
+
+    /// The plan's price. Needs no sign-in.
+    pub fn plan(&self) -> Result<Plan> {
+        let resp = self.agent.get(format!("{}/v1/plan", self.base)).call();
         read(resp)?.ok_or_else(|| server("empty answer"))
     }
 

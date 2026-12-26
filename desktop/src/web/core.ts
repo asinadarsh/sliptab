@@ -183,6 +183,7 @@ const commands: Record<string, (a: Args) => unknown> = {
   sync_sign_in_google: () => Promise.reject(`Sync between your computers and phone is part of Sliptab Sync. ${IN_APP}`),
   sync_sign_out: () => signedOut,
   sync_delete_account: () => signedOut,
+  plan_info: () => fetch("/v1/plan").then((r) => (r.ok ? r.json() : null)).catch(() => null),
   billing_checkout: () => Promise.reject(IN_APP),
   billing_portal: () => Promise.reject(IN_APP),
   licence_status: () => ({ activated: true, locked: false, trialEndsAt: null }),

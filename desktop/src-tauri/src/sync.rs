@@ -295,6 +295,12 @@ async fn blocking<T: Send + 'static>(
         .map_err(|e| e.to_string())?
 }
 
+/// The plan's price from the server, for the window to show; null when it can't be reached.
+#[tauri::command]
+pub async fn plan_info() -> Option<notes_core::client::Plan> {
+    tauri::async_runtime::spawn_blocking(|| Client::new(SERVER).plan().ok()).await.ok().flatten()
+}
+
 #[tauri::command]
 pub fn sync_status(st: State<SyncState>) -> Status {
     st.status.lock().map(|s| s.clone()).unwrap_or_default()

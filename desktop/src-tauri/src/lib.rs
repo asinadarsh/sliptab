@@ -732,6 +732,7 @@ pub fn run() {
             note_detach,
             sync::media_get,
             sync::billing_checkout,
+            sync::plan_info,
             licence::licence_status,
             licence::licence_check,
             licence::licence_buy,
