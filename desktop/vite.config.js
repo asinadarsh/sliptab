@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 const host = process.env.TAURI_DEV_HOST;
 // `npm run build:web`: the browser version for sliptab.com/try, with the Tauri API answered by src/web.
 const web = process.env.SLIPTAB_WEB === "1";
+/** @param {string} f */
 const shim = (f) => fileURLToPath(new URL(`./src/web/${f}.ts`, import.meta.url));
 
 // https://vite.dev/config/
