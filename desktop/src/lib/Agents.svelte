@@ -75,7 +75,7 @@
   </header>
 
   {#if !subscribed}
-    <div class="plan">AI agents come with Sync. Start your 7-day free trial under Settings → Sync.</div>
+    <div class="plan">AI agents come with the plan. Start your 14-day free trial under Settings → Sync.</div>
   {/if}
 
   <section>

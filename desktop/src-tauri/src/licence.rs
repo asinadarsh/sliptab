@@ -1,10 +1,10 @@
 //! Activation of a new install, and the desktop app's trial. The first launch signs in with Google
 //! once and asks the server what this account may do (`/v1/me` app_access):
-//! - "owned" ($4.99 once, a paid sync plan, or an account from before the app went paid):
+//! - "owned" (a one-time purchase, the $9 plan or its trial, or an account from before the app went paid):
 //!   activated for good, offline from then on;
 //! - "trial": activated until the trial ends; after that the app is read-only (notes can be read,
 //!   copied and deleted, not added or edited, and AI agents can only read) until it is bought;
-//! - "none": not activated; the window offers the $4.99 checkout.
+//! - "none": not activated; the window offers the plan's trial checkout.
 //!
 //! An install that already had notes (an earlier version) counts as owned, so updating never
 //! locks anyone out. Until activation the edge bar and the shortcut stay off.
@@ -176,7 +176,7 @@ pub async fn licence_check(app: AppHandle) -> CmdResult<Check> {
     }
 }
 
-/// Opens the $4.99 checkout for the signed-in account in the browser.
+/// Opens the plan's checkout (14-day trial) for the signed-in account in the browser.
 #[tauri::command]
 pub async fn licence_buy(app: AppHandle) -> CmdResult<()> {
     let (_, token) = crate::sync::signed_in(&app).ok_or("Sign in first.")?;

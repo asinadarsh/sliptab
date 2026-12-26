@@ -47,7 +47,7 @@ impl std::fmt::Display for ClientError {
         f.write_str(match self {
             ClientError::Offline(_) => "You're offline. Notes will sync when you're back.",
             ClientError::SignedOut => "This device was signed out. Sign in again to sync.",
-            ClientError::SubscriptionRequired => "Sync needs a plan. Start your 7-day free trial in Settings, Sync.",
+            ClientError::SubscriptionRequired => "Sync needs a plan. Start your 14-day free trial in Settings, Sync.",
             ClientError::GoogleRejected => "Google sign-in didn't go through. Please try again.",
             ClientError::EmailTaken => {
                 "This email is already used by another Google account in Sliptab."
@@ -245,7 +245,7 @@ impl Client {
             .url)
     }
 
-    /// The $4.99 checkout for the desktop app; None when this account already owns it.
+    /// The checkout for the plan that includes the desktop app; None when this account already owns it.
     pub fn buy_app_url(&self, token: &str) -> Result<Option<String>> {
         #[derive(Deserialize)]
         struct Buy {
