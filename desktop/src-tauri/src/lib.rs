@@ -3,6 +3,7 @@ mod google;
 mod home;
 mod hotkey;
 mod licence;
+mod memory;
 pub mod mcp;
 mod settings;
 mod sync;
@@ -663,6 +664,7 @@ pub fn run() {
             let probe_settings = loaded.clone();
             app.manage(AppSettings { dir: dir.clone(), current: Mutex::new(loaded) });
             edge::forward_pointer_crossings(&window)?;
+            memory::tune(&window);
             #[cfg(windows)]
             {
                 // Safety net for the bar losing its place above other windows (see edge::keep_on_top).
@@ -789,6 +791,8 @@ pub fn run() {
             sync::sync_delete_account,
             sync::sync_now,
             home::open_home,
+            home::home_close,
+            memory::webview_memory,
             #[cfg(desktop)]
             update::restart_for_update
         ])

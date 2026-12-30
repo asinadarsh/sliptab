@@ -10,6 +10,7 @@
   import Sticky from "$lib/views/Sticky.svelte";
   import Onboarding from "$lib/Onboarding.svelte";
   import androidQr from "$lib/android-qr.svg";
+  import playBadge from "$lib/google-play-badge.png";
   import { loadPlan, offer as planOffer, price as planPrice, cap } from "$lib/plan.svelte";
   import { planBadge } from "$lib/planbadge";
   import RichEditor from "$lib/RichEditor.svelte";
@@ -226,6 +227,19 @@
   });
   let syncBusy = $state(false);
   let syncMsg = $state("");
+  // Windows: after a minute with only the bar showing, let WebView2 trim its memory; back to
+  // normal the moment anything is hovered or opened (memory.rs; a no-op on Linux and Mac).
+  let memLow = false;
+  $effect(() => {
+    if (standalone) return;
+    const idle = mode === "collapsed" && !hoverTab && !hovered;
+    if (!idle) {
+      if (memLow) { memLow = false; void invoke("webview_memory", { low: false }).catch(() => {}); }
+      return;
+    }
+    const t = setTimeout(() => { memLow = true; void invoke("webview_memory", { low: true }).catch(() => {}); }, 60_000);
+    return () => clearTimeout(t);
+  });
   // One short link to the Play listing (sliptab.com/android redirects there); the QR code says the same.
   const ANDROID_LINK = "https://sliptab.com/android?from=app";
   let androidCopied = $state(false);
@@ -974,6 +988,12 @@
       cfgLoaded = true;
     });
     if (!standalone) void listen("edge-hotkey", () => edge.hotkey());
+    // Closing the app window frees its web view; first save the open note. Text still in the
+    // quick box, or an unfinished welcome, keeps the window (hidden) so nothing is lost.
+    if (standalone) void listen("home-closing", async () => {
+      try { await flushSave(); } catch {}
+      void invoke("home_close", { keep: !!quick.trim() || !cfg.onboarded });
+    });
     // An edit in the other window (edge panel or app window): reload the lists.
     void listen("notes-changed", () => void refresh());
     // Theme, layout, side … changed in the other window.
@@ -1413,7 +1433,7 @@
             <div>Sliptab for Android</div>
             <div class="sub">Scan with your phone's camera, or send yourself the link.</div>
             <div class="btns">
-              <button class="pill" onclick={() => void invoke("open_link", { url: ANDROID_LINK })}>Google Play</button>
+              <button class="play" onclick={() => void invoke("open_link", { url: ANDROID_LINK })}><img src={playBadge} alt="Get it on Google Play" height="32" /></button>
               <button class="pill" onclick={copyAndroidLink}>{androidCopied ? "Link copied" : "Copy link"}</button>
             </div>
           </div>
@@ -2575,7 +2595,7 @@
     padding: 9px 4px;
     border-bottom: 1px solid var(--line);
   }
-  .setting.android img {
+  .setting.android > img {
     flex: none;
     padding: 5px;
     border-radius: 8px;
@@ -2584,8 +2604,23 @@
   }
   .setting.android .btns {
     display: flex;
-    gap: 6px;
+    align-items: center;
+    gap: 8px;
     margin-top: 7px;
+  }
+  .setting.android .play {
+    all: unset;
+    cursor: pointer;
+    line-height: 0;
+  }
+  .setting.android .play:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  .setting.android .play img {
+    height: 32px;
+    width: auto;
   }
   .setting.col {
     flex-direction: column;

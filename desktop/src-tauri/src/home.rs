@@ -1,12 +1,14 @@
 //! The app window: a normal, resizable window with the same notes, saves and settings as the
 //! edge panel, so Sliptab is never only reachable from the screen edge. It opens on the first run
 //! (with onboarding), when the app is launched again while running (Start menu, desktop icon,
-//! dock), from the tray icon and from the panel's "open window" button. Closing it hides it;
-//! the edge keeps running until Quit in the tray menu.
+//! dock), from the tray icon and from the panel's "open window" button. Closing it frees its web
+//! view (a whole browser engine, 100+ MB) once the page has saved; the edge keeps running until
+//! Quit in the tray menu.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 pub const LABEL: &str = "home";
 /// Passed by the login item, so a login start shows only the edge, not the window.
@@ -38,14 +40,41 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
         .center()
         .focused(true)
         .build()?;
-    let hide = w.clone();
+    crate::memory::tune(&w);
+    let me = w.clone();
     w.on_window_event(move |e| {
         if let WindowEvent::CloseRequested { api, .. } = e {
-            api.prevent_close(); // keep the page (and any typing) alive; the edge keeps running
-            let _ = hide.hide();
+            // The page saves what is being typed, then answers with home_close (destroy, or hide
+            // when text would be lost). A page that does not answer is hidden, as before.
+            api.prevent_close();
+            ANSWERED.store(false, Ordering::SeqCst);
+            if me.emit_to(LABEL, "home-closing", ()).is_err() {
+                let _ = me.hide();
+                return;
+            }
+            let w = me.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                if !ANSWERED.load(Ordering::SeqCst) {
+                    let _ = w.hide();
+                }
+            });
         }
     });
     Ok(())
+}
+
+static ANSWERED: AtomicBool = AtomicBool::new(false);
+
+/// The page's answer to "home-closing": `keep` hides the window (typing would be lost), otherwise
+/// it is destroyed and its web view freed; open() builds a new one next time.
+#[tauri::command]
+pub fn home_close(app: AppHandle, keep: bool) -> Result<(), String> {
+    ANSWERED.store(true, Ordering::SeqCst);
+    let Some(w) = app.get_webview_window(LABEL) else {
+        return Ok(());
+    };
+    if keep { w.hide() } else { w.destroy() }.map_err(|e| e.to_string())
 }
 
 /// The tray icon: click opens the window; the menu has Open and Quit. Some Linux desktops have

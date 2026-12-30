@@ -5,6 +5,7 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import androidQr from "$lib/android-qr.svg";
+  import playBadge from "$lib/google-play-badge.png";
   import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
   import { fade, fly } from "svelte/transition";
@@ -235,7 +236,10 @@
               <span class="fine">You can change it any time in Settings.</span>
             {:else if step === 3}
               <h1>Bring your phone along</h1>
-              <p class="fine">Get Sliptab for Android: scan the code with your phone's camera, or <button class="link inline" onclick={() => void invoke("open_link", { url: "https://sliptab.com/android?from=app" })}>open Google Play</button>.</p>
+              <div class="getplay">
+                <button class="play" onclick={() => void invoke("open_link", { url: "https://sliptab.com/android?from=app" })}><img src={playBadge} alt="Get it on Google Play" /></button>
+                <span class="fine">or scan the code with your phone's camera</span>
+              </div>
               {#if sync.email && syncOn}
                 <p>Signed in as <b>{sync.email}</b>. {beta ? "Notes and saves sync both ways." : "Your notes sync both ways."}</p>
                 <button class="primary" onclick={() => go(4)}>Continue</button>
@@ -790,10 +794,25 @@
     font-weight: 600;
     color: #8c867c;
   }
-  .link.inline {
-    padding: 0;
-    font: inherit;
-    text-decoration: underline;
+  .getplay {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 2px 0 18px;
+  }
+  .getplay .play {
+    all: unset;
+    cursor: pointer;
+    line-height: 0;
+  }
+  .getplay .play img {
+    height: 44px;
+    width: auto;
+  }
+  .getplay .play:focus-visible {
+    outline: 2px solid #3b82f6;
+    outline-offset: 3px;
+    border-radius: 8px;
   }
   .notch {
     position: absolute;
