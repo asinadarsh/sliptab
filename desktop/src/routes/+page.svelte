@@ -9,6 +9,7 @@
   import Compact from "$lib/views/Compact.svelte";
   import Sticky from "$lib/views/Sticky.svelte";
   import Onboarding from "$lib/Onboarding.svelte";
+  import androidQr from "$lib/android-qr.svg";
   import { loadPlan, offer as planOffer, price as planPrice, cap } from "$lib/plan.svelte";
   import { planBadge } from "$lib/planbadge";
   import RichEditor from "$lib/RichEditor.svelte";
@@ -225,6 +226,14 @@
   });
   let syncBusy = $state(false);
   let syncMsg = $state("");
+  // One short link to the Play listing (sliptab.com/android redirects there); the QR code says the same.
+  const ANDROID_LINK = "https://sliptab.com/android?from=app";
+  let androidCopied = $state(false);
+  async function copyAndroidLink() {
+    await clipWrite(ANDROID_LINK.replace("from=app", "from=share"));
+    androidCopied = true;
+    setTimeout(() => (androidCopied = false), 1800);
+  }
   /** A note arrived from another device since the panel was last open: dot on the bar. */
   let arrived = $state(false);
   /** Pinned-note tab under the pointer while collapsed: its title label shows next to it. */
@@ -1405,6 +1414,17 @@
           {#if sync.error}<p class="error pad">{sync.error}</p>{/if}
         {/if}
         {#if syncMsg}<p class="error pad" role="status">{syncMsg}</p>{/if}
+        <section class="setting android">
+          <img src={androidQr} width="64" height="64" alt="QR code for Sliptab on Google Play" />
+          <div class="grow">
+            <div>Sliptab for Android</div>
+            <div class="sub">Scan with your phone's camera, or send yourself the link.</div>
+            <div class="btns">
+              <button class="pill" onclick={() => void invoke("open_link", { url: ANDROID_LINK })}>Google Play</button>
+              <button class="pill" onclick={copyAndroidLink}>{androidCopied ? "Link copied" : "Copy link"}</button>
+            </div>
+          </div>
+        </section>
 
         <div class="group">Look</div>
         <section class="setting">
@@ -2567,6 +2587,18 @@
     gap: 12px;
     padding: 9px 4px;
     border-bottom: 1px solid var(--line);
+  }
+  .setting.android img {
+    flex: none;
+    padding: 5px;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 0 0 1px var(--line);
+  }
+  .setting.android .btns {
+    display: flex;
+    gap: 6px;
+    margin-top: 7px;
   }
   .setting.col {
     flex-direction: column;

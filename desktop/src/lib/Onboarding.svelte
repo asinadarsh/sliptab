@@ -4,6 +4,7 @@
      the shortcut. -->
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import androidQr from "$lib/android-qr.svg";
   import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
   import { fade, fly } from "svelte/transition";
@@ -234,6 +235,7 @@
               <span class="fine">You can change it any time in Settings.</span>
             {:else if step === 3}
               <h1>Bring your phone along</h1>
+              <p class="fine">Get Sliptab for Android: scan the code with your phone's camera, or <button class="link inline" onclick={() => void invoke("open_link", { url: "https://sliptab.com/android?from=app" })}>open Google Play</button>.</p>
               {#if sync.email && syncOn}
                 <p>Signed in as <b>{sync.email}</b>. {beta ? "Notes and saves sync both ways." : "Your notes sync both ways."}</p>
                 <button class="primary" onclick={() => go(4)}>Continue</button>
@@ -297,7 +299,7 @@
               <h2>Your phone, <em>in sync</em>.</h2>
               <div class="devices">
                 <div class="laptop"><i></i><i class="short"></i><i></i></div>
-                <div class="phone"><span class="notch"></span><i></i><i class="short"></i><i></i></div>
+                <div class="phone qrphone"><span class="notch"></span><img src={androidQr} alt="" /><b>Scan for the app</b></div>
               </div>
             {:else if beta}
               <h2>Saved posts <em>come back</em>.</h2>
@@ -771,6 +773,27 @@
     gap: 10px;
     position: relative;
     animation: float 4s ease-in-out infinite;
+  }
+  .qrphone {
+    width: 124px;
+    height: 220px;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+  .qrphone img {
+    width: 96px;
+    height: 96px;
+  }
+  .qrphone b {
+    font-size: 11px;
+    font-weight: 600;
+    color: #8c867c;
+  }
+  .link.inline {
+    padding: 0;
+    font: inherit;
+    text-decoration: underline;
   }
   .notch {
     position: absolute;
