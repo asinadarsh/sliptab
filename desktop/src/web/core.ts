@@ -105,6 +105,16 @@ const DEFAULTS = {
 const settings = () => ({ ...DEFAULTS, ...load(SETTINGS, {}) });
 const os = /Mac/.test(navigator.platform) ? "macos" : /Win/.test(navigator.platform) ? "windows" : "linux";
 const signedOut = { email: null, lastSyncedAt: null, error: null, received: 0, beta: false, trialEndsAt: null, paidUntil: null, billing: false, devices: 0 };
+/* Dev builds only: ?plan=trial12 | ending5 | ending1 | expired | premium previews the plan badge. */
+const DEMO = import.meta.env.DEV ? new URLSearchParams(location.search).get("plan") : null;
+const DAY = 86_400_000;
+const demoLicence = () => {
+  const m = DEMO && /^(trial|ending)(\d+)$/.exec(DEMO);
+  if (m) return { activated: true, locked: false, trialEndsAt: Date.now() + Number(m[2]) * DAY - 3_600_000 };
+  if (DEMO === "expired") return { activated: true, locked: true, trialEndsAt: Date.now() - DAY };
+  return { activated: true, locked: false, trialEndsAt: null };
+};
+const demoSync = () => (DEMO === "premium" ? { ...signedOut, paidUntil: Date.now() + 300 * DAY } : signedOut);
 
 type Args = Record<string, any>;
 const commands: Record<string, (a: Args) => unknown> = {
@@ -179,14 +189,14 @@ const commands: Record<string, (a: Args) => unknown> = {
   clip_write: ({ text }) => navigator.clipboard.writeText(text),
   mcp_info: () => ({ command: "sliptab mcp", last: null, subscribed: false }),
 
-  sync_status: () => signedOut,
+  sync_status: () => demoSync(),
   sync_sign_in_google: () => Promise.reject(`Sync between your computers and phone is part of Sliptab Sync. ${IN_APP}`),
   sync_sign_out: () => signedOut,
   sync_delete_account: () => signedOut,
   plan_info: () => fetch("/v1/plan").then((r) => (r.ok ? r.json() : null)).catch(() => null),
   billing_checkout: () => Promise.reject(IN_APP),
   billing_portal: () => Promise.reject(IN_APP),
-  licence_status: () => ({ activated: true, locked: false, trialEndsAt: null }),
+  licence_status: () => demoLicence(),
   licence_check: () => ({ activated: true, locked: false, trialEndsAt: null, email: null, error: null }),
   licence_buy: () => void (location.href = "/#pricing"),
 
@@ -198,7 +208,7 @@ const commands: Record<string, (a: Args) => unknown> = {
   media_copy_image: () => Promise.reject(IN_APP),
 };
 // The window, the edge and the updater: nothing to do in a browser.
-for (const c of ["set_tab_count", "set_expanded", "set_peek", "focus_panel", "debug_log", "sync_now", "restart_for_update"])
+for (const c of ["set_tab_count", "set_expanded", "set_peek", "set_badge", "focus_panel", "debug_log", "sync_now", "restart_for_update"])
   commands[c] = () => undefined;
 
 export async function invoke<T>(cmd: string, args: Args = {}): Promise<T> {

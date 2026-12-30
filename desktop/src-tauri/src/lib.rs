@@ -35,6 +35,7 @@ struct EdgeState {
     expanded: AtomicBool,
     tabs: AtomicUsize,
     peek: Mutex<Option<edge::Local>>,
+    badge: Mutex<Option<edge::Local>>,
 }
 
 impl EdgeState {
@@ -50,7 +51,8 @@ impl EdgeState {
             self.tabs.load(Ordering::Relaxed),
         );
         let peek = *self.peek.lock().map_err(|e| e.to_string())?;
-        edge::place(window, expanded, s, tabs, peek)
+        let badge = *self.badge.lock().map_err(|e| e.to_string())?;
+        edge::place(window, expanded, s, tabs, peek, badge)
             .map(|_| ())
             .map_err(|e| e.to_string())
     }
@@ -438,7 +440,7 @@ pub(crate) fn start_edge(app: &tauri::AppHandle) {
         eprintln!("hotkey: {e}");
     }
     if let Some(w) = app.get_webview_window("main") {
-        if let Err(e) = edge::place(&w, false, &cfg, 0, None) {
+        if let Err(e) = edge::place(&w, false, &cfg, 0, None, None) {
             eprintln!("edge: {e}");
         }
         if cfg.show_bar || edge::backend() == "x11" {
@@ -527,6 +529,23 @@ fn set_peek(
     }
     *peek = rect;
     drop(peek);
+    state.place(&window, &current_settings(&s)?)
+}
+
+/// The plan badge's box (None when there is none), so the part wider than the bar takes clicks.
+#[tauri::command]
+fn set_badge(
+    window: WebviewWindow,
+    s: State<AppSettings>,
+    state: State<EdgeState>,
+    rect: Option<edge::Local>,
+) -> CmdResult<()> {
+    let mut badge = state.badge.lock().map_err(|e| e.to_string())?;
+    if *badge == rect {
+        return Ok(());
+    }
+    *badge = rect;
+    drop(badge);
     state.place(&window, &current_settings(&s)?)
 }
 
@@ -640,7 +659,7 @@ pub fn run() {
                 }
             }
             let window = app.get_webview_window("main").expect("main window is declared in tauri.conf.json");
-            let placed = edge::place(&window, false, &loaded, 0, None)?;
+            let placed = edge::place(&window, false, &loaded, 0, None, None)?;
             let probe_settings = loaded.clone();
             app.manage(AppSettings { dir: dir.clone(), current: Mutex::new(loaded) });
             edge::forward_pointer_crossings(&window)?;
@@ -701,7 +720,7 @@ pub fn run() {
                         let w2 = w.clone();
                         let ps = probe_settings.clone();
                         let _ = w.run_on_main_thread(move || {
-                            let _ = tx.send(edge::place(&w2, expanded, &ps, 0, None).ok().flatten());
+                            let _ = tx.send(edge::place(&w2, expanded, &ps, 0, None, None).ok().flatten());
                         });
                         let r = rx.recv().ok().flatten();
                         std::thread::sleep(std::time::Duration::from_millis(800));
@@ -754,6 +773,7 @@ pub fn run() {
             set_tab_count,
             focus_panel,
             set_peek,
+            set_badge,
             set_expanded,
             debug_log,
             platform,

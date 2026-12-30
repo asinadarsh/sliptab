@@ -10,6 +10,7 @@
   import Sticky from "$lib/views/Sticky.svelte";
   import Onboarding from "$lib/Onboarding.svelte";
   import { loadPlan, offer as planOffer, price as planPrice, cap } from "$lib/plan.svelte";
+  import { planBadge } from "$lib/planbadge";
   import RichEditor from "$lib/RichEditor.svelte";
   import Attachments from "$lib/Attachments.svelte";
   import Agents from "$lib/Agents.svelte";
@@ -136,9 +137,15 @@
   const trialEnding = $derived.by(() => {
     if (locked || !licence.trialEndsAt) return null;
     const days = Math.ceil((licence.trialEndsAt - Date.now()) / 86_400_000);
-    return days <= 3 ? (days <= 1 ? "Your free trial of Sliptab ends today." : `Your free trial of Sliptab ends in ${days} days.`) : null;
+    return days <= 7 ? (days <= 1 ? "Your free trial of Sliptab ends today." : `Your free trial of Sliptab ends in ${days} days.`) : null;
   });
   let buyMsg = $state("");
+  /** The plan badge and its card: Premium opens the subscription page, anything else the checkout. */
+  function planAction() {
+    hoverTab = null;
+    if (badge?.kind === "premium") void billing("portal");
+    else void buyApp();
+  }
   async function buyApp() {
     buyMsg = "";
     try {
@@ -198,6 +205,7 @@
     const now = Date.now();
     const days = (t: number) => Math.max(1, Math.ceil((t - now) / 86_400_000));
     if (sync.paidUntil && sync.paidUntil > now) return { paid: true, text: `Subscribed · renews or ends in ${days(sync.paidUntil)} days` };
+    if (licence.trialEndsAt && licence.trialEndsAt > now) return { paid: false, text: `Free trial · ${days(licence.trialEndsAt)} days left · then ${planPrice() || "the yearly plan"}` };
     if (sync.trialEndsAt && sync.trialEndsAt > now) return { paid: false, text: `Free trial · ${days(sync.trialEndsAt)} days left` };
     return { paid: false, text: `Sync and AI agents are off${planOffer() ? ` · ${planOffer()}` : ""}. Your notes stay here.` };
   });
@@ -227,7 +235,24 @@
   const sections = $derived(toSections(notes, query.trim() !== ""));
   const flat = $derived(sections.flatMap((s) => s.notes));
   const edgeItems = $derived(edgeTabs(all));
-  const tabCount = $derived(edgeItems.tabs.length + (edgeItems.more ? 1 : 0) + (today.length && savesOn ? 1 : 0));
+  /* The plan badge at the foot of the strip: Premium, Trial (days left), red for the last 7 days,
+     Expired. Recomputed every minute so the day count turns over on its own. */
+  let clock = $state(Date.now());
+  $effect(() => { const t = setInterval(() => (clock = Date.now()), 60_000); return () => clearInterval(t); });
+  const badge = $derived(licensed ? planBadge({ locked, trialEndsAt: licence.trialEndsAt, paidUntil: sync.paidUntil, now: clock }) : null);
+  const PLAN_ID = "__plan";
+  /* The badge is wider than the bar (readable at a glance); Rust adds its box to the window's
+     clickable and drawn area while the panel is collapsed. */
+  let badgeEl: HTMLElement | undefined = $state();
+  $effect(() => {
+    if (standalone) return;
+    const el = badgeEl;
+    void stripHeight; void cfg.barPosition; void cfg.side;
+    if (!el || !badge || mode === "expanded") { void invoke("set_badge", { rect: null }).catch(() => {}); return; }
+    const r = el.getBoundingClientRect();
+    void invoke("set_badge", { rect: { x: r.left, y: r.top, w: r.width, h: r.height } }).catch(() => {});
+  });
+  const tabCount = $derived(edgeItems.tabs.length + (edgeItems.more ? 1 : 0) + (today.length && savesOn ? 1 : 0) + (badge ? 1 : 0));
   // Keep in step with edge.rs: BAR_HEIGHT 120, TAB_HEIGHT 36, TAB_GAP 6.
   const stripHeight = $derived(120 + tabCount * 42);
   const views = { cards: Cards, compact: Compact, sticky: Sticky };
@@ -1114,7 +1139,7 @@
           void addQuick();
         }
       }}
-      placeholder={locked ? "Trial ended. Buy Sliptab to add notes" : tab === "saved" ? "Paste a link to save it" : variant === "slim" ? "+ New note" : variant === "tile" ? "+ New note" : "Write a thought…"}
+      placeholder={locked ? "Trial ended. Subscribe to add notes" : tab === "saved" ? "Paste a link to save it" : variant === "slim" ? "+ New note" : variant === "tile" ? "+ New note" : "Write a thought…"}
       aria-label="New note"
     ></textarea>
     {#if variant !== "slim"}
@@ -1174,7 +1199,43 @@
       {#if arrived}<i class="arrived"></i>{/if}
       {#if all.length}<span>{all.length}</span>{/if}
     </button>
+    {#if badge}
+      <button class="tab plan {badge.kind}" class:hover={hoverTab === PLAN_ID} data-edge="tab" data-id={PLAN_ID}
+        bind:this={badgeEl} onclick={planAction}
+        aria-label={badge.kind === "premium" ? "Sliptab Premium" : badge.kind === "expired" ? "Free trial ended: subscribe" : `Free trial: ${badge.days} days left`}>
+        {#if badge.kind === "premium"}<b>★</b><small>pro</small>
+        {:else if badge.kind === "expired"}<b>!</b><small>ended</small>
+        {:else}<b>{badge.days}</b><small>{badge.days === 1 ? "day" : "days"}</small>{/if}
+      </button>
+    {/if}
   </div>
+
+  {#if hoverTab === PLAN_ID && badge}
+    {@const day = (t: number) => new Date(t).toLocaleDateString(undefined, { month: "long", day: "numeric" })}
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="peek plancard {badge.kind}" style:--peek-right="27px" bind:this={peekEl} data-edge="peek" data-id={PLAN_ID}
+      style:top="clamp(8px, calc((100vh - min({stripHeight}px, 100vh)) * {cfg.barPosition} + {stripHeight}px - 190px), calc(100vh - 200px))"
+      onclick={planAction}>
+      {#if badge.kind === "premium"}
+        <div class="pc-k">Sliptab Premium</div>
+        <div class="pc-h">Thanks for supporting Sliptab.</div>
+        <div class="pc-b">Sync, the Android app and AI agents are all on.{badge.until ? ` Renews ${day(badge.until)}.` : ""}</div>
+        <div class="pc-f">Click to manage your subscription</div>
+      {:else if badge.kind === "expired"}
+        <div class="pc-k">Free trial ended</div>
+        <div class="pc-h">Your notes are safe.</div>
+        <div class="pc-b">You can still read and copy them. Subscribe to add and edit notes again, and to keep sync on.</div>
+        <button class="pc-go">Subscribe{planPrice() ? ` · ${planPrice()}` : ""}</button>
+      {:else}
+        <div class="pc-k">{badge.kind === "ending" ? (badge.days === 1 ? "Free trial ends today" : `Free trial ends in ${badge.days} days`) : `Free trial · ${badge.days} days left`}</div>
+        <div class="pc-h">{badge.kind === "ending" ? "Keep your notes on the edge." : "Everything is unlocked."}</div>
+        <div class="pc-b">{badge.kind === "ending"
+          ? `Add a card now and nothing is charged until ${day(badge.until)}. Cancel any time.`
+          : `Sync, the Android app and AI agents included. Keep Sliptab after ${day(badge.until)}${planPrice() ? ` for ${planPrice()}` : ""}.`}</div>
+        <button class="pc-go">{badge.kind === "ending" ? "Keep Sliptab" : "Subscribe"}{planPrice() ? ` · ${planPrice()}` : ""}</button>
+      {/if}
+    </div>
+  {/if}
 
   {#if hovered}
     {@const items = checklistItems(hovered)}
@@ -1275,7 +1336,7 @@
     <div class="update offer" class:urgent={locked} role="status">
       <span>
         {#if locked}Your free trial has ended. Your notes are safe: you can still read, copy and delete them. Subscribe{planPrice() ? ` for ${planPrice()}` : ""} to add and edit notes again.
-        {:else}{trialEnding} Subscribe to keep adding notes.{/if}
+        {:else}{trialEnding} Add a card now and nothing is charged until it ends.{/if}
         {#if buyMsg}<br />{buyMsg}{/if}
       </span>
       <button onclick={buyApp}>Subscribe{planPrice() ? ` · ${planPrice()}` : ""}</button>
@@ -1322,7 +1383,7 @@
             {#if plan.paid}
               <button class="pill" onclick={() => billing("portal")}>Manage subscription</button>
             {:else if sync.billing}
-              <button class="pill" onclick={() => billing("yearly")}>Start free trial</button>
+              <button class="pill primary" onclick={() => billing("yearly")}>Subscribe{planPrice() ? ` · ${planPrice()}` : ""}</button>
             {/if}
           </section>
           <section class="setting">
@@ -1995,6 +2056,41 @@
     background: var(--bar);
     opacity: 0.7;
   }
+  /* The plan badge: quiet while there's time, red for the last 7 days, solid red once over. */
+  .tab.plan {
+    width: 27px;
+    align-self: flex-end;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    border-radius: 7px 0 0 7px;
+    background: #1d1b19;
+    box-shadow: -1px 0 0 rgba(255, 255, 255, 0.35) inset;
+  }
+  .left .tab.plan { align-self: flex-start; border-radius: 0 7px 7px 0; }
+  .tab.plan.premium { background: linear-gradient(180deg, #f5c542, #e09a1a); }
+  .tab.plan.ending { background: #ef4444; animation: ending 2.4s ease-in-out infinite; }
+  .tab.plan.expired { background: #b91c1c; }
+  .tab.plan b { font-size: 12px; font-weight: 800; line-height: 1; color: #fff; }
+  .tab.plan small { font-size: 7px; font-weight: 700; line-height: 1; letter-spacing: 0; text-transform: uppercase; color: rgba(255, 255, 255, 0.85); }
+  .tab.plan.premium b, .tab.plan.premium small { color: #3b2a05; }
+  @keyframes ending { 50% { filter: brightness(1.25); box-shadow: -3px 0 8px rgba(239, 68, 68, 0.6); } }
+  @media (prefers-reduced-motion: reduce) { .tab.plan.ending { animation: none; } }
+  .plancard { --c: #1d1b19; width: 280px; }
+  .plancard.premium { --c: #e09a1a; }
+  .plancard.ending, .plancard.expired { --c: #ef4444; }
+  .plancard .pc-k { font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--c); }
+  .plancard.trial .pc-k { color: var(--muted); }
+  .plancard .pc-h { font-weight: 650; font-size: 15px; margin: 4px 0 4px; }
+  .plancard .pc-b { color: var(--muted); font-size: 13px; line-height: 1.45; }
+  .plancard .pc-f { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  .plancard .pc-go {
+    margin: 10px 0 4px; width: 100%; border: 0; border-radius: 999px; padding: 9px 12px;
+    font: inherit; font-weight: 650; font-size: 13.5px; cursor: pointer; color: #fff; background: #1d1b19;
+  }
+  .plancard.ending .pc-go, .plancard.expired .pc-go { background: #dc2626; }
   .tab.saved {
     background: var(--accent);
     display: grid;
@@ -2019,7 +2115,7 @@
   /* Preview of the hovered tab: the whole note, beside the edge, clickable to edit. */
   .peek {
     position: fixed;
-    right: 8px;
+    right: var(--peek-right, 8px);
     width: 300px;
     max-height: 320px;
     display: flex;
@@ -2428,7 +2524,12 @@
     color: var(--text);
     font-size: 12.5px;
   }
-  .pill:disabled {
+  .pill.primary {
+    background: var(--accent, #1d1b19);
+    color: #fff;
+    font-weight: 600;
+  }
+    .pill:disabled {
     opacity: 0.5;
   }
   .google {

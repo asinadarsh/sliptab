@@ -11,8 +11,8 @@ const BAR_WIDTH: f64 = 8.0;
 const BAR_HEIGHT: f64 = 120.0;
 const TAB_HEIGHT: f64 = 36.0;
 const TAB_GAP: f64 = 6.0;
-/// Six note tabs, one "+N" tab and the saves-for-today tab at most.
-pub const MAX_TABS: usize = 8;
+/// Six note tabs, one "+N" tab, the saves-for-today tab and the plan badge at most.
+pub const MAX_TABS: usize = 9;
 
 fn strip_height(tabs: usize) -> f64 {
     BAR_HEIGHT + tabs.min(MAX_TABS) as f64 * (TAB_HEIGHT + TAB_GAP)
@@ -66,12 +66,14 @@ pub struct Local {
 }
 
 /// `peek`: while collapsed, the hovered tab's preview card also takes the pointer so it can be clicked.
+/// `badge`: the plan badge, a little wider than the bar, takes the pointer (and is drawn) too.
 pub fn place(
     window: &WebviewWindow,
     expanded: bool,
     s: &Settings,
     tabs: usize,
     peek: Option<Local>,
+    badge: Option<Local>,
 ) -> tauri::Result<Option<Rect>> {
     // A new install shows no edge until it is activated (licence.rs).
     use tauri::Manager;
@@ -96,7 +98,7 @@ pub fn place(
         let panel = edge_rect(work, scale, true, s, tabs);
         // Collapsed: only the bar takes the pointer, or nothing at all when the bar is hidden.
         let input = (!expanded).then(|| s.show_bar.then(|| edge_rect(work, scale, false, s, tabs)));
-        if place_x11(window, panel, input, peek)? {
+        if place_x11(window, panel, input, peek, badge)? {
             return Ok(Some(r));
         }
     }
@@ -104,14 +106,14 @@ pub fn place(
     {
         let panel = edge_rect(work, scale, true, s, tabs);
         let input = (!expanded).then(|| s.show_bar.then(|| edge_rect(work, scale, false, s, tabs)));
-        place_windows(window, panel, input, peek, scale)?;
+        place_windows(window, panel, input, peek, badge, scale)?;
         Ok(Some(r))
     }
     #[cfg(not(windows))]
     {
         // ponytail: macOS (and Wayland without XWayland) still resize the window to the bar, so
         // the preview card has no room to be clickable; macOS gets its own edge window later.
-        let _ = peek;
+        let _ = (peek, badge);
         place_by_resizing(window, r, expanded || s.show_bar)?;
         Ok(Some(r))
     }
@@ -141,6 +143,7 @@ fn place_x11(
     panel: Rect,
     input: Option<Option<Rect>>,
     peek: Option<Local>,
+    badge: Option<Local>,
 ) -> tauri::Result<bool> {
     use gtk::cairo::{RectangleInt, Region};
     use gtk::prelude::*;
@@ -184,7 +187,7 @@ fn place_x11(
             let bx = if b.x == panel.x { 0 } else { w - bw };
             let region =
                 Region::create_rectangle(&RectangleInt::new(bx, (b.y - panel.y) / s, bw, bh));
-            if let Some(p) = peek {
+            for p in [peek, badge].into_iter().flatten() {
                 let r = RectangleInt::new(
                     p.x.floor() as i32,
                     p.y.floor() as i32,
@@ -212,6 +215,7 @@ fn place_windows(
     panel: Rect,
     input: Option<Option<Rect>>,
     peek: Option<Local>,
+    badge: Option<Local>,
     scale: f64,
 ) -> tauri::Result<()> {
     use windows_sys::Win32::Graphics::Gdi::{
@@ -270,6 +274,18 @@ fn place_windows(
                     CombineRgn(r, r, card, RGN_OR);
                     DeleteObject(card);
                 }
+                if let Some(p) = badge {
+                    let px = |v: f64| (v * scale).round() as i32;
+                    let pad = px(BADGE_GLOW);
+                    let bdg = CreateRectRgn(
+                        (px(p.x) - pad).max(0),
+                        (px(p.y) - pad).max(0),
+                        px(p.x + p.w).min(panel.w as i32),
+                        (px(p.y + p.h) + pad).min(panel.h as i32),
+                    );
+                    CombineRgn(r, r, bdg, RGN_OR);
+                    DeleteObject(bdg);
+                }
                 r
             }
         };
@@ -309,6 +325,9 @@ pub fn keep_on_top(window: &WebviewWindow) -> tauri::Result<()> {
 /// Room around the peek card for its shadow, in CSS px (the shadow's blur, .peek in +page.svelte).
 #[cfg(windows)]
 const PEEK_SHADOW: f64 = 30.0;
+/// Room for the plan badge's red glow (.tab.plan.ending in +page.svelte).
+#[cfg(windows)]
+const BADGE_GLOW: f64 = 8.0;
 
 /// The window that had focus before the panel took it, to give focus back on collapse.
 #[cfg(windows)]
