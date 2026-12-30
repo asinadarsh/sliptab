@@ -40,7 +40,6 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
         .center()
         .focused(true)
         .build()?;
-    crate::memory::tune(&w);
     let me = w.clone();
     w.on_window_event(move |e| {
         if let WindowEvent::CloseRequested { api, .. } = e {

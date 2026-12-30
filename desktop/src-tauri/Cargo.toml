@@ -1,6 +1,6 @@
 [package]
 name = "desktop"
-version = "1.0.8"
+version = "1.0.9"
 description = "Sliptab desktop: the screen-edge notes bar"
 authors = ["Adarsh Kumar Singh"]
 edition = "2021"
@@ -35,7 +35,6 @@ futures-util = "0.3"
 gdkx11 = "0.18"
 gdkx11-sys = "0.18"
 gtk = "0.18"
-webkit2gtk = "2.0" # the same version wry uses; only for the cache model (memory.rs)
 x11 = { version = "2.21", features = ["xlib"] }
 
 [target.'cfg(windows)'.dependencies]

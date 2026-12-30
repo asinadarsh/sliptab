@@ -664,7 +664,6 @@ pub fn run() {
             let probe_settings = loaded.clone();
             app.manage(AppSettings { dir: dir.clone(), current: Mutex::new(loaded) });
             edge::forward_pointer_crossings(&window)?;
-            memory::tune(&window);
             #[cfg(windows)]
             {
                 // Safety net for the bar losing its place above other windows (see edge::keep_on_top).

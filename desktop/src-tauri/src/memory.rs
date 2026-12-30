@@ -3,21 +3,6 @@
 
 use tauri::WebviewWindow;
 
-/// Linux: WebKit's default cache model is the web-browser one, which keeps decoded pages and
-/// resources around for back/forward navigation. Sliptab loads one local page per window, so the
-/// document-viewer model (smallest caches) loses nothing.
-pub fn tune(w: &WebviewWindow) {
-    #[cfg(target_os = "linux")]
-    let _ = w.with_webview(|wv| {
-        use webkit2gtk::{CacheModel, WebContextExt, WebViewExt};
-        if let Some(ctx) = wv.inner().context() {
-            ctx.set_cache_model(CacheModel::DocumentViewer);
-        }
-    });
-    #[cfg(not(target_os = "linux"))]
-    let _ = w;
-}
-
 /// Windows: tell WebView2 how much memory it may keep. The page asks for "low" after the panel
 /// has been collapsed for a while (only the bar showing) and "normal" as soon as it is hovered
 /// or opened; with low, WebView2 trims its caches and working set. No effect on other systems.
